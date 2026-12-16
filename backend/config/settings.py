@@ -72,6 +72,7 @@ INSTALLED_APPS = [
     "notifications",
     "loyalty",
     "sports",
+    "scheduling",
 ]
 
 AUTH_USER_MODEL = "accounts.User"

@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  Calendar,
   X,
 } from "lucide-react";
 import { api, errorText } from "../api";
@@ -54,6 +55,7 @@ const TABS = [
   { label: "Check-in Rules", Icon: ShieldAlert },
   { label: "Roles & Access", Icon: ShieldCheck },
   { label: "Devices", Icon: Cpu },
+  { label: "Classes & Slots", Icon: Calendar },
   { label: "Organization & Branches", Icon: MapPin },
   { label: "Public Directory", Icon: Globe },
 ];
@@ -996,6 +998,9 @@ export default function Settings() {
 
               {tab === 4 && form.catalog && <AccessPanel form={form} setForm={setForm} />}
               {tab === 5 && <DevicesPanel form={form} setForm={setForm} />}
+              {tab === 6 && (
+                <ScheduleSettings form={form} setForm={setForm} />
+              )}
 {tab === 6 && (
              <div className="lg:col-span-3">
                <OrganizationBranchesPanel />

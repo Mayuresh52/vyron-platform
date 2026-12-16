@@ -49,24 +49,28 @@ VYRON ("Own Your Performance") is a unified sports and fitness ecosystem connect
 
 ### M3 — Member Self-Service & Booking (ACTIVE)
 
-**M3.1 (In Progress): Member Self-Claim & Portal Linking**
+**M3.1 (Done): Member Self-Claim & Portal Linking** — verified with `members.test_claim` + `members.test_portal` + 805 regression tests.
 - `POST /api/members/claim/` — claim a member profile via `public_token` (from QR pass page) or email/phone match.
 - `ClaimMembershipModal` component in `/portal` for guided self-claim flow.
 - Creates/updates `OrganizationMember` with role `"member"` (never downgrades existing higher roles: owner, admin, trainer, receptionist, coach).
 - Links `Member.user` to authenticated `User` (enforced by unique constraint: one active member per user per gym).
 
-**M3.2 (Planned): Batch / Slot Scheduling on `/explore/:slug`**
-- Time-slot grid for turf/court facilities.
-- Real-time availability, conflict-free booking via DB exclusion constraints.
-- Guest checkout + logged-in member booking.
+**M3.2 (In Progress / Implemented): Batch, Class & Slot Scheduling**
+- `scheduling` app with `SessionSlot` model.
+- **`/api/scheduling/slots/`** — CRUD for Gym owner/staff scoped strictly to their own `Gym` (cross-tenant isolation: Gym A cannot list/edit/delete Gym B's slots).
+- Validation rejects `end_time <= start_time` and `capacity < 1`.
+- **`/api/discover/<org_slug>/schedule/`** — public endpoint returns upcoming active slots with `spots_left`, excludes past or inactive slots, returns 404 for private/non-existent organizations.
+- `FacilityScheduleSection` component in `/portal` for slot grid display.
+- `ScheduleSettings` owner page to toggle public visibility and manage slot settings.
 
-**M3.3 (Planned): `/portal` Reservations & Waitlists**
+**M3.3 (Next): `/portal` Reservations & Waitlists**
 - My Bookings tab with upcoming/past reservations.
 - Waitlist join/leave with position tracking and auto-promotion notifications.
 
-**M3.4 (Planned): Unified QR Pass Wallet & GST Receipt History**
+**M3.4 (Next): Unified QR Pass Wallet, Assigned Workouts & GST Receipts**
 - Wallet screen showing all QR passes across gyms.
 - Downloadable GST-compliant receipts for all payments.
+- Assigned workout plans linked to member profiles.
 
 ---
 

@@ -15,6 +15,7 @@ import {
   MessageCircle,
   ShieldCheck,
 } from "lucide-react";
+import FacilityScheduleSection from "../components/FacilityScheduleSection";
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ||
@@ -33,6 +34,50 @@ const DAY_ORDER = [
 ];
 
 const formatDay = (day) => day.charAt(0).toUpperCase() + day.slice(1);
+
+const formatTime = (time24) => {
+  if (!time24) return "";
+  const [h, m] = time24.split(":");
+  const hour = Number(h);
+  const ampm = hour >= 12 ? "PM" : "AM";
+  const displayHour = hour % 12 || 12;
+  const minute = m || "00";
+  return `${displayHour}:${minute} ${ampm}`;
+};
+
+const formatDateDisplay = (isoDate) => {
+  if (!isoDate) return "";
+  const date = new Date(isoDate);
+  const options = { weekday: "short", month: "short", day: "numeric" };
+  return date.toLocaleDateString("en-GB", options);
+};
+
+const getSportBadgeIcon = (sportName) => {
+  const icons = {
+    yoga: "🧘",
+    mma: "🥊",
+    boxing: "🥊",
+    crossfit: "🔥",
+    functional: "🏋️",
+    strength: "💪",
+    cardio: "🏃",
+    pilates: "🧘",
+    dance: "💃",
+    swimming: "🏊",
+    cycling: "🚴",
+    running: "🏃",
+    basketball: "🏀",
+    football: "⚽",
+    tennis: "🎾",
+    badminton: "🏸",
+    squash: "🏸",
+    turf: "🌾",
+    outdoor: "🌿",
+    indoor: "🏠",
+  };
+  const key = sportName?.toLowerCase().replace(/\s+/g, "") || "";
+  return icons[key] || "🏋️";
+};
 
 const buildWhatsAppLink = (facility) => {
   const raw = (facility.whatsapp_number || "").replace(/\D/g, "");
@@ -66,6 +111,7 @@ export default function FacilityDetail({ slug }) {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
+    setCopied(false);
 
     fetch(`${API_BASE}/api/discover/${slug}/`, {
       signal: controller.signal,
@@ -83,7 +129,11 @@ export default function FacilityDetail({ slug }) {
       })
       .catch((err) => {
         if (err.name !== "AbortError") {
-          setError(err.message);
+          if (err.message === "NOT_FOUND") {
+            setError("NOT_FOUND");
+          } else {
+            setError("FETCH_FAILED");
+          }
           setLoading(false);
         }
       });
@@ -340,7 +390,7 @@ export default function FacilityDetail({ slug }) {
             {/* Sports Badges */}
             {facility.sports?.length > 0 && (
               <article className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-                <h2 className="text-xl font-bold text-white">Sports & Disciplines</h2>
+                <h2 className="text-xl font-bold text-white">Sports &amp; Disciplines</h2>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {facility.sports.map((sp) => (
                     <span
@@ -397,6 +447,9 @@ export default function FacilityDetail({ slug }) {
                   </div>
                 </article>
               )}
+
+            {/* Schedule Section */}
+            <FacilityScheduleSection slug={slug} />
 
             {/* Gallery */}
             {facility.photos?.length > 0 && (
@@ -457,7 +510,7 @@ export default function FacilityDetail({ slug }) {
                     href={buildGoogleMapsLink(primaryLocation)}
                     target="_blank"
                     rel="noreferrer"
-                    className="mt-3 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-medium text-slate-200 hover:border-emerald-500/50 hover:text-white transition"
+                    className="mt-3 inline-flex items-center justify-center rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-medium text-slate-200 hover:border-emerald-500/50 hover:text-white transition"
                   >
                     <MapPin size={16} />
                     <span>Open in Google Maps</span>

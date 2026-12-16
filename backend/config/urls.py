@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/", include("workouts.urls")),
     path("api/", include("reports.urls")),
     path("api/", include("notifications.urls")),
+    path("api/", include("scheduling.urls")),
     path("api/", include("loyalty.urls")),
     path("api/", include("organizations.urls")),
     path("api/", include("sports.urls")),
