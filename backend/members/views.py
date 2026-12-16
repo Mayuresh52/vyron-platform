@@ -1,14 +1,15 @@
-from datetime import timedelta
+﻿from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import DecimalField, Exists, F, Max, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import SearchFilter
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from gyms.models import GymMembership
@@ -24,7 +25,63 @@ from .activity import MemberActivityMixin
 from .birthdays import born_today
 from .models import Member
 from .registration import MemberRegistrationSerializer
-from .serializers import MemberSerializer
+from .serializers import MemberSerializer, MemberClaimSerializer
+
+
+class ClaimPermission:
+    """Allow any authenticated user to claim their member profile."""
+
+    def has_permission(self, request, view):
+        return request.user and request.user.is_authenticated
+
+
+class MemberProfileSerializer(serializers.ModelSerializer):
+    """Serializer for member profiles in my-profiles list."""
+
+    gym_name = serializers.CharField(source="gym.name", read_only=True)
+    organization_id = serializers.IntegerField(source="gym.organization.id", read_only=True, allow_null=True)
+    organization_name = serializers.CharField(source="gym.organization.name", read_only=True, allow_null=True)
+    active_subscription = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Member
+        fields = [
+            "id",
+            "full_name",
+            "phone",
+            "email",
+            "gym_name",
+            "organization_id",
+            "organization_name",
+            "cp_balance",
+            "qr_token",
+            "public_token",
+            "is_active",
+            "active_subscription",
+        ]
+
+    def get_active_subscription(self, obj):
+        from memberships.models import MemberSubscription
+        from gyms.timeutils import gym_today
+
+        today = gym_today(obj.gym)
+        sub = obj.subscriptions.filter(is_cancelled=False).order_by("-end_date").first()
+        if not sub:
+            return None
+        if sub.start_date <= today <= sub.end_date:
+            state = "active"
+        elif sub.start_date > today:
+            state = "upcoming"
+        else:
+            state = "expired"
+        return {
+            "plan_name": sub.plan_name,
+            "start_date": sub.start_date.isoformat(),
+            "end_date": sub.end_date.isoformat(),
+            "days_left": (sub.end_date - today).days,
+            "status": state,
+        }
+
 
 Role = GymMembership.Role
 
@@ -212,6 +269,64 @@ class MemberViewSet(MemberActivityMixin, TenantModelViewSet):
             },
             status=status.HTTP_201_CREATED,
         )
+
+    @action(
+        detail=False, methods=["post"], url_path="claim",
+        permission_classes=[IsAuthenticated]
+    )
+    def claim(self, request):
+        """Self-service claim: link member profile to authenticated user via public_token."""
+        serializer = MemberClaimSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        member = serializer.validated_data["public_token"]
+
+        # Link member to user
+        member.user = request.user
+        member.save(update_fields=["user"])
+
+        # Ensure OrganizationMember exists with role "member" (but don't downgrade existing higher roles)
+        from organizations.models import OrganizationMember
+        org = member.gym.organization
+        if org:
+            existing = OrganizationMember.objects.filter(
+                organization=org,
+                user=request.user
+            ).first()
+
+            if existing:
+                # Don't downgrade existing higher roles
+                if existing.role not in ["owner", "admin", "trainer", "receptionist", "coach"]:
+                    existing.role = "member"
+                    existing.is_active = True
+                    existing.save(update_fields=["role", "is_active"])
+            else:
+                OrganizationMember.objects.create(
+                    organization=org,
+                    user=request.user,
+                    role="member",
+                    is_active=True,
+                )
+
+        return Response(
+            {
+                "detail": "Member profile claimed successfully.",
+                "member_id": member.id,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    @action(detail=False, methods=["get"], url_path="my-profiles", permission_classes=[IsAuthenticated])
+    def my_profiles(self, request):
+        """Return all member profiles linked to the authenticated user across all gyms."""
+        members = Member.objects.filter(
+            user=request.user,
+            is_active=True
+        ).select_related(
+            "gym", "gym__organization"
+        ).order_by("-created_at")
+
+        serializer = MemberProfileSerializer(members, many=True, context={"request": request})
+        return Response(serializer.data)
 
     @action(detail=True, methods=["post"])
     def renew(self, request, pk=None):

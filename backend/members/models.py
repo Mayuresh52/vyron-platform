@@ -48,6 +48,14 @@ class Member(TenantOwnedModel):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    # Link to global user account for self-service claim & cross-org profile
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="member_profiles",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -62,6 +70,12 @@ class Member(TenantOwnedModel):
                 fields=["gym", "card_number"],
                 condition=Q(card_number__isnull=False),
                 name="unique_member_card_per_gym",
+            ),
+            # A user can only link to one ACTIVE member profile per gym.
+            models.UniqueConstraint(
+                fields=["gym", "user"],
+                condition=Q(user__isnull=False) & Q(is_active=True),
+                name="unique_linked_user_per_gym",
             ),
         ]
 

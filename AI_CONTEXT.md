@@ -23,3 +23,11 @@ VYRON ("Own Your Performance") is a unified sports and fitness ecosystem connect
 5. **Financial & Loyalty Integrity:** Payments and CP transactions are append-only ledgers inside atomic database transactions.
 6. **Concurrency Safety:** Facility bookings must enforce database-level overlap constraints (`ExclusionConstraint` / `select_for_update`) to prevent double bookings.
 7. **Workflow Discipline:** Investigate -> Propose -> Approve -> Implement -> Verify (Tests + Security) -> Update Docs. Never code before plan approval.
+
+---
+---
+
+## Coding Agent Execution Rule (Claude Sandbox)
+- Claude runs in a Linux container without the host Windows `.venv`.
+- **DO NOT** run `C:\...`, `pip install`, or `manage.py test` inside the agent shell—edit the code directly and let the user run tests in their Windows terminal.
+- Always check the latest numbered migration in `<app>/migrations/` before creating a new migration, and verify all serializer imports/fields against `models.py`.

@@ -9,6 +9,40 @@ from rest_framework import serializers
 from .models import Member
 from .phone import PHONE_PATTERN, clean_phone
 
+
+class MemberClaimSerializer(serializers.Serializer):
+    """Serializer for claiming a member profile via public_token."""
+
+    public_token = serializers.CharField()
+
+    def validate_public_token(self, value):
+        from .models import Member
+        try:
+            member = Member.objects.select_related("gym", "gym__organization").get(
+                public_token=value, is_active=True
+            )
+        except Member.DoesNotExist:
+            raise serializers.ValidationError("Invalid or expired claim token.")
+
+        # Check if member is already linked to another user
+        if member.user and member.user != self.context["request"].user:
+            raise serializers.ValidationError(
+                "This member profile is already linked to another account."
+            )
+
+        # Check if user already has a linked member in the same gym
+        existing = Member.objects.filter(
+            gym=member.gym,
+            user=self.context["request"].user
+        ).exclude(pk=member.pk).exists()
+
+        if existing:
+            raise serializers.ValidationError(
+                "You already have a member profile linked in this gym."
+            )
+
+        return member
+
 CARD_PATTERN = re.compile(r"^[A-Z0-9]{1,20}$")
 
 

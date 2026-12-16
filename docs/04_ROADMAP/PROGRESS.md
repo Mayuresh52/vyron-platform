@@ -208,3 +208,59 @@ Priority order for resolving organization:
    - Changed `read_roles` from `(Role.OWNER, OrganizationMember.Role.ADMIN)` to include `RECEPTIONIST`, `TRAINER`, `COACH`, `MEMBER`
    - This allows users with `trainer`/`receptionist` roles (from `X-Organization-ID` switch) to `GET /api/organizations/current/`
    - `write_roles` remains `(Role.OWNER, OrganizationMember.Role.ADMIN)` for `PATCH` protection
+
+## M2.2.3 Implementation Details — Member User Link & Self-Service Claim
+
+### Files Created
+- `backend/members/models.py` - Added `user` FK to Member with partial UniqueConstraint
+- `backend/members/migrations/0002_member_user.py` - Migration for user FK and constraint
+- `backend/members/serializers.py` - Added `MemberClaimSerializer` for claim endpoint
+- `backend/members/tests_user_link.py` - Comprehensive tests for claim and my-profiles
+
+### Files Modified
+- `backend/members/models.py` - Added `user` FK to Member model
+- `backend/members/serializers.py` - Added `MemberClaimSerializer` and `MemberProfileSerializer`
+- `backend/members/views.py` - Added `claim` and `my_profiles` actions to MemberViewSet
+
+### Model Changes
+| Field | Type | Description |
+|-------|------|-------------|
+| `user` | FK to User (nullable) | Links Member to global User for self-service claim |
+| `UniqueConstraint` | Partial | `unique_linked_user_per_gym` on (`gym`, `user`) where `user__isnull=False` |
+
+### API Endpoints
+
+| Method | Endpoint | Permission | Description |
+|--------|----------|------------|-------------|
+| POST | `/api/members/claim/` | Authenticated | Claim member profile via `public_token` |
+| GET | `/api/members/my-profiles/` | Authenticated | List all linked member profiles across gyms |
+
+### Claim Endpoint Logic (`POST /api/members/claim/`)
+1. Validates `public_token` belongs to active Member
+2. Returns 404 if token invalid/expired
+3. Returns 400/409 if Member already linked to different user
+4. Returns 400 if user already has another Member linked in same gym
+5. Links `member.user = request.user`
+6. Creates/updates `OrganizationMember` with role="member" (never downgrades existing owner/admin/trainer/receptionist)
+
+### My Profiles Endpoint (`GET /api/members/my-profiles/`)
+Returns all active Member profiles linked to authenticated user across all gyms with:
+- `id`, `member_code`, `full_name`, `gym_name`
+- `organization_id`, `organization_name`
+- `cp_balance`, `qr_token`, `public_token`, `is_active`
+- `active_subscription` summary (plan, dates, days_left, status)
+
+### Tests (`tests_user_link.py`)
+1. `test_member_without_user_works` - Walk-in members with user=None work
+2. `test_member_with_user_link` - Member can be linked to user
+3. `test_unique_linked_user_per_gym` - Constraint prevents duplicate links per gym
+4. `test_same_user_different_gyms_allowed` - User can link to members in different gyms
+5. `test_claim_success` - Authenticated user claims profile via public_token
+6. `test_claim_invalid_token` - Invalid token returns 400
+7. `test_claim_already_linked_to_other_user` - Already claimed returns 400/409
+8. `test_claim_user_already_linked_in_same_gym` - Duplicate link in gym rejected
+9. `test_claim_preserves_higher_role` - Owner/trainer role not downgraded to "member"
+10. `test_my_profiles_returns_linked_members` - Returns all linked active members
+11. `test_my_profiles_excludes_other_users_members` - Only returns user's own members
+11. `test_walk_in_member_works` - Walk-in members (user=None) work normally
+12. `test_walk_in_member_checkin_works` - QR/RFID check-in still works for walk-ins
