@@ -24,7 +24,7 @@ const SLOT_TYPES = [
 
 const AM_PM_OPTIONS = ["AM", "PM"];
 const CAPACITY_MIN = 1;
-CAPACITY_MAX = 200;
+const CAPACITY_MAX = 200;
 
 export default function ScheduleSettings({ form, setForm }) {
   const { session } = useAuth();

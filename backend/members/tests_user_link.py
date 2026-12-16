@@ -1,4 +1,4 @@
-﻿"""Tests for M2.2.3 - Member User Link & Self-Service Claim."""
+"""Tests for M2.2.3 - Member User Link & Self-Service Claim."""
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError
@@ -136,7 +136,7 @@ class MemberClaimAPITest(TestCase):
         self.client.force_login(self.user)
         response = self.client.post(
             "/api/members/claim/",
-            {"public_token": member.public_token},
+            {"token": member.public_token},
             format="json"
         )
 
@@ -151,7 +151,7 @@ class MemberClaimAPITest(TestCase):
         self.client.force_login(self.user)
         response = self.client.post(
             "/api/members/claim/",
-            {"public_token": "invalid-token-12345"},
+            {"token": "invalid-token-12345"},
             format="json"
         )
 
@@ -170,7 +170,7 @@ class MemberClaimAPITest(TestCase):
         self.client.force_login(self.user)
         response = self.client.post(
             "/api/members/claim/",
-            {"public_token": member.public_token},
+            {"token": member.public_token},
             format="json"
         )
 
@@ -198,7 +198,7 @@ class MemberClaimAPITest(TestCase):
         self.client.force_login(self.user)
         response = self.client.post(
             "/api/members/claim/",
-            {"public_token": new_member.public_token},
+            {"token": new_member.public_token},
             format="json"
         )
 
@@ -231,7 +231,7 @@ class MemberClaimAPITest(TestCase):
         self.client.force_login(self.user)
         response = self.client.post(
             "/api/members/claim/",
-            {"public_token": member.public_token},
+            {"token": member.public_token},
             format="json"
         )
 
@@ -358,4 +358,5 @@ class WalkInMemberTest(TestCase):
 
         self.assertEqual(attendance.member, member)
         self.assertIsNone(member.user)
+
 

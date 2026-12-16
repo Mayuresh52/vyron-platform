@@ -63,7 +63,7 @@ VYRON ("Own Your Performance") is a unified sports and fitness ecosystem connect
 - `FacilityScheduleSection` component in `/portal` for slot grid display.
 - `ScheduleSettings` owner page to toggle public visibility and manage slot settings.
 
-**M3.3 (Implemented / In Progress): Portal Slot Reservations & Waitlists**
+**M3.3 (Done): Portal Slot Reservations & Waitlists** — verified with `scheduling.test_bookings` + Vite build.
 - `SlotBooking` model with `CONFIRMED`/`WAITLISTED`/`CANCELLED` statuses.
 - **`/api/scheduling/slots/<id>/book/`** — book a slot (CONFIRMED if spots available, WAITLISTED if full); auto-attaches `Member` profile if user has one at that gym.
 - **`/api/scheduling/bookings/<id>/cancel/`** — cancel a booking; promotes oldest waitlisted user to CONFIRMED when waitlist exists (keeps `booked_count == capacity`); decrements `booked_count` when no waitlist.
@@ -72,10 +72,15 @@ VYRON ("Own Your Performance") is a unified sports and fitness ecosystem connect
 - Duplicate active booking by same user on same slot returns 409 Conflict.
 - Booking a full slot places user on WAITLISTED without exceeding capacity.
 
-**M3.4 (Next): Unified QR Pass Wallet, Assigned Workouts & GST Receipts**
-- Wallet screen showing all QR passes across gyms.
-- Downloadable GST-compliant receipts for all payments.
-- Assigned workout plans linked to member profiles.
+**M3.4 (Done): Unified QR Pass Wallet, Assigned Workouts & GST Receipts** — verified with `members.test_portal_wallet` + Vite build.
+- **`/api/members/portal/passes/`** — returns all active claimed `Member` profiles with gym name, organization, membership plan status/expiry, CP balance, `public_token`, and pass URL (`/m/${public_token}`) for QR code rendering.
+- **`/api/members/portal/workouts/`** — returns all active/assigned workout plans across claimed member profiles, including gym name, trainer name, plan title, schedule/days, exercises/sets/reps/rest/notes, and assignment date.
+- **`/api/members/portal/receipts/`** — returns payment history and GST invoice details (receipt number, gym name, GSTIN, plan name, base amount, CGST/SGST/IGST breakdown, total paid, payment mode, payment date, receipt view/download URL).
+- **Frontend `PortalPassWallet.jsx`** — renders each claimed gym membership pass with live scannable QR code (via `qrcode` package), member name, active plan badge, validity dates, CP balance, and full-screen pass link.
+- **Frontend `PortalWorkoutsCard.jsx`** — displays assigned workout routines grouped by gym/day with expandable exercise breakdown (sets, reps, rest, superset, trainer notes) and clean empty state.
+- **Frontend `PortalReceiptsCard.jsx`** — lists past payments with receipt number, date, plan, GST breakup, amount in ₹, and one-click "View / Print / Download" actions matching VYRON's existing GST receipt layout.
+- All 3 cards integrated into `MemberPortal.jsx` alongside `MyBookingsCard` using VYRON's dark slate + emerald aesthetic (`bg-slate-950`, `border-slate-800`, `emerald-400/500`).
+- Strict ownership isolation: every endpoint requires `IsAuthenticated` and scopes to `Member.objects.filter(user=request.user, is_active=True)`.
 
 ---
 

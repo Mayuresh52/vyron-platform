@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import PublicProfileSettings from "../components/PublicProfileSettings";
+import ScheduleSettings from "../components/ScheduleSettings";
 import {
   AlertTriangle,
   Building2,

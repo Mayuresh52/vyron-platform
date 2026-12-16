@@ -182,7 +182,7 @@ class MemberClaimView(APIView):
     def _build_profile_summary(self, member):
         """Build the profile summary response for a claimed member."""
         return {
-            "id": member.id,
+            "id": member.id, "member_id": member.id,
             "full_name": member.full_name,
             "gym_name": member.gym.name,
             "organization_name": member.gym.organization.name
