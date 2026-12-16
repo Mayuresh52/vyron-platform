@@ -23,3 +23,9 @@ project-files.txt
 project-structure.txt
 backups/
 .env.prod
+
+*.sqlite3
+*.zip
+*.tar.gz
+vyron_models_audit.txt
+backend/python
