@@ -4,7 +4,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from accounts.models import User
-from organizations.models import Organization, Location
+from organizations.models import Organization, Location, OrganizationMember
 
 from .models import Gym, GymMembership, GymSettings
 
@@ -76,7 +76,7 @@ class GymRegistrationSerializer(serializers.Serializer):
         )
 
         # Create primary Location for the organization
-        Location.objects.create(
+        primary_location = Location.objects.create(
             organization=org,
             name="Main Branch",
             is_primary=True,
@@ -86,6 +86,15 @@ class GymRegistrationSerializer(serializers.Serializer):
             country=gym.country,
             timings=gym.timings,
             is_active=gym.is_active,
+        )
+
+        # Create OrganizationMember for the owner
+        OrganizationMember.objects.create(
+            organization=org,
+            user=user,
+            role=OrganizationMember.Role.OWNER,
+            default_location=primary_location,
+            is_active=True,
         )
 
         # Link gym to organization

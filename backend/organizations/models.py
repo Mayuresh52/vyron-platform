@@ -104,3 +104,61 @@ class Location(models.Model):
                 name="one_primary_location_per_org",
             ),
         ]
+
+
+class OrganizationMember(models.Model):
+    """Links a user to an organization with a specific role."""
+
+    class Role(models.TextChoices):
+        OWNER = "owner", "Owner"
+        ADMIN = "admin", "Admin"
+        RECEPTIONIST = "receptionist", "Receptionist"
+        TRAINER = "trainer", "Trainer"
+        COACH = "coach", "Coach"
+        MEMBER = "member", "Member"
+        CONSUMER = "consumer", "Consumer"
+
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.PROTECT,
+        related_name="memberships",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="organization_memberships",
+    )
+    role = models.CharField(
+        max_length=20,
+        choices=Role.choices,
+        help_text="Role of the user within this organization",
+    )
+    default_location = models.ForeignKey(
+        Location,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="default_members",
+        help_text="Location the user defaults to (e.g., their home gym)",
+    )
+    is_active = models.BooleanField(default=True)
+    joined_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.email} - {self.role} @ {self.organization.name}"
+
+    class Meta:
+        verbose_name = "Organization Member"
+        verbose_name_plural = "Organization Members"
+        ordering = ["-joined_at"]
+        indexes = [
+            models.Index(fields=["user", "is_active"]),
+            models.Index(fields=["organization", "role", "is_active"]),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "user"],
+                name="unique_user_per_organization",
+            ),
+        ]

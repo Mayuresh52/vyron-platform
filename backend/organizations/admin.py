@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Organization, Location
+from .models import Organization, Location, OrganizationMember
 
 
 @admin.register(Organization)
@@ -22,3 +22,13 @@ class LocationAdmin(admin.ModelAdmin):
     readonly_fields = ("created_at",)
     date_hierarchy = "created_at"
     ordering = ("-is_primary", "name")
+
+
+@admin.register(OrganizationMember)
+class OrganizationMemberAdmin(admin.ModelAdmin):
+    list_display = ("user", "organization", "role", "default_location", "is_active", "joined_at")
+    list_filter = ("role", "is_active", "organization", "joined_at")
+    search_fields = ("user__email", "organization__name")
+    readonly_fields = ("joined_at", "updated_at")
+    date_hierarchy = "joined_at"
+    ordering = ("-joined_at",)
