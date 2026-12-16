@@ -12,11 +12,13 @@
 - [x] **M2.2.3:** Member-User Link & Self-Service Claim (13/13 tests passing)
 - [x] **M2.2.4:** OrganizationSwitcher UI & X-Organization-ID Headers (Phase 2 complete)
 - [x] **M3.1.1:** Sport Catalog & OrganizationSport Tagging (17/17 tests passing)
+- [x] **M3.1.2:** OrganizationProfile Public Listing, Amenities, Operating Hours & Profile API
+- [x] **M3.1.3:** Public Discovery API `GET /api/discover/` & `GET /api/discover/<slug>/` + Frontend `/explore` Directory Page
 
 ## Active / Upcoming
-- [ ] **M3.1.2:** OrganizationProfile Public Listing, Amenities, Operating Hours & Profile API
-- [ ] **M3.1.3:** Consumer Search & Discovery APIs (location/sport/budget/availability)
-- [ ] **M3.2:** Consumer Booking & Membership Flows
+- [ ] **M3.2.1:** Shareable Facility Detail Page `/explore/:slug` + "Explore Facilities" Link on LandingPage
+- [ ] **M3.2.2:** Facility Booking Flow (slot selection, hold, confirmation)
+- [ ] **M3.2.3:** Membership Purchase Flow (plan selection, payment, activation)
 
 ## M2.1.3 Implementation Details
 
