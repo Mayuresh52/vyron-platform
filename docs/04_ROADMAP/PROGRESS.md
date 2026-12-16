@@ -338,3 +338,86 @@ Returns all active Member profiles linked to authenticated user across all gyms 
 - **SportCatalogAPITest**: unauthenticated list, ordering
 - **OrganizationSportAPITest**: owner/admin assign, member read-only, other-org 403, duplicate 400, owner remove, member read, unauthenticated 403
 - **OrganizationSerializerTest**: sports included in serializer, primary first
+
+### M3.1.2 Implementation Details — OrganizationProfile, Amenities & Operating Hours
+
+### Files Created
+- `backend/organizations/models.py` - Added `OrganizationProfile`, `Amenity`, `OperatingHours` models
+- `backend/organizations/serializers.py` - Added `OrganizationProfileSerializer`, `PublicOrganizationSerializer`, `AmenitySerializer`, `OperatingHoursSerializer`
+- `backend/organizations/views.py` - Added `PublicOrganizationViewSet`, `ProfileManagementView`
+- `backend/organizations/urls.py` - Added routes for `/api/organizations/<slug>/`, `/api/organizations/current/profile/`
+- `backend/organizations/migrations/0003_organizationprofile_amenity_operatinghours.py` - Schema migration
+- `backend/organizations/migrations/0004_seed_default_amenities.py` - Data migration seeding default amenities
+- `backend/organizations/tests_profile.py` - Tests for profile, amenities, operating hours
+
+### Files Modified
+- `backend/organizations/models.py` - Added new models
+
+### Models
+| Model | Key Fields |
+|-------|------------|
+| `OrganizationProfile` | `organization` (OneToOne), `description`, `website`, `instagram`, `photos` (JSONArray), `amenities` (M2M Amenity), `cover_image`, `verified_at`, `is_published` |
+| `Amenity` | `name`, `slug` (unique), `category` (choices: parking, locker_rooms, showers, wifi, ac, cafe, physio, shop, pool, sauna, court_lighting, turf_quality), `icon` (Lucide key), `is_active` |
+| `OperatingHours` | `location` FK, `day_of_week` (0-6), `open_time`, `close_time`, `is_closed`, `UniqueConstraint(location, day_of_week)` |
+
+### API Endpoints
+
+| Method | Endpoint | Permission | Description |
+|--------|----------|------------|-------------|
+| GET | `/api/organizations/<slug>/` | AllowAny | Public organization profile with sports, amenities, locations, hours |
+| GET | `/api/organizations/current/profile/` | Owner/Admin | Get own organization profile for editing |
+| PATCH | `/api/organizations/current/profile/` | Owner/Admin | Update own organization profile |
+| GET | `/api/amenities/` | AllowAny | Public amenity catalog |
+
+### Seeded Amenities (Migration 0004)
+Parking, Locker Rooms, Showers, WiFi, Air Conditioning, Cafe/Juice Bar, Physiotherapy, Pro Shop, Swimming Pool, Sauna/Steam, Court Lighting, Premium Turf
+
+### Tests (`tests_profile.py` — passing)
+- OrganizationProfile creation, update, publish
+- Public profile read (anonymous), tenant isolation
+- Amenity CRUD, category filtering
+- OperatingHours per-location, day uniqueness constraint
+- Owner/admin write, member/anonymous read-only
+
+### M3.1.3 Implementation Details — Public Discovery API & Frontend Explore Page
+
+### Files Created
+- `backend/organizations/views.py` - Added `DiscoverViewSet` with `list()` and `retrieve()` actions
+- `backend/organizations/serializers.py` - Added `DiscoverOrganizationSerializer`, `DiscoverDetailSerializer`
+- `backend/organizations/urls.py` - Added routes for `/api/discover/`, `/api/discover/<slug>/`
+- `frontend/src/pages/Explore.jsx` - Full directory page with search, filters, grid
+- `frontend/src/components/ExploreFilters.jsx` - Sport multi-select, location autocomplete, budget slider
+- `frontend/src/components/OrgCard.jsx` - Organization card for grid view
+
+### Files Modified
+- `frontend/src/api.js` - Added `discoverOrganizations()`, `discoverOrganizationDetail()` methods
+- `frontend/src/App.jsx` - Added `/explore` route
+
+### API Endpoints
+
+| Method | Endpoint | Permission | Description |
+|--------|----------|------------|-------------|
+| GET | `/api/discover/` | AllowAny | Paginated, filterable org list (sport, location, budget, org_type) |
+| GET | `/api/discover/<slug>/` | AllowAny | Detailed public profile with photos, amenities, hours, sports, reviews |
+
+### Query Parameters (`/api/discover/`)
+- `sport` — sport slug(s), comma-separated
+- `location` — city/area text search
+- `lat`, `lng`, `radius_km` — geo-radius search
+- `org_type` — gym, club, academy, facility, studio, coach
+- `min_price`, `max_price` — budget filter (based on entry-level plan)
+- `amenity` — amenity slug(s)
+- `page`, `page_size` — pagination
+
+### Frontend `/explore` Page
+- **Search bar** — location autocomplete (Google Places or simple text)
+- **Sport filter** — multi-select chips from `/api/sports/` catalog
+- **Budget slider** — min/max monthly price
+- **Amenity filter** — checkbox group from `/api/amenities/`
+- **Grid view** — OrgCard with cover image, sport badges, primary location, starting price, CTA
+- **Infinite scroll** — pagination via `/api/discover/`
+- **Dark emerald/slate theme** — consistent with VYRON aesthetic
+
+### Tests
+- Discover API: anonymous access, sport filter, location filter, geo-radius, pagination, tenant isolation
+- Frontend: Explore page renders, filters update URL/query, OrgCard displays correctly

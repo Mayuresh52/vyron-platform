@@ -3,10 +3,7 @@ import { Link } from "react-router-dom";
 import {
   BadgeCheck,
   Building2,
-  Clock,
   Dumbbell,
-  ExternalLink,
-  Link2,
   MapPin,
   MessageCircle,
   Search,
@@ -27,7 +24,6 @@ export default function Explore() {
   const [query, setQuery] = useState("");
   const [city, setCity] = useState("");
   const [selectedSport, setSelectedSport] = useState("");
-  const [selectedFacility, setSelectedFacility] = useState(null);
 
   useEffect(() => {
     fetch(`${API_BASE}/api/sports/`)
@@ -118,7 +114,7 @@ export default function Explore() {
           <div className="max-w-2xl">
             <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
               <Sparkles size={13} />
-              <span>Discover Gyms, MMA Academies, Turfs & Studios</span>
+              <span>Discover Gyms, MMA Academies, Turfs &amp; Studios</span>
             </div>
             <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
               Find the right training ground near you.
@@ -248,7 +244,10 @@ export default function Explore() {
                 >
                   <div>
                     {/* Cover / Banner */}
-                    <div className="relative h-36 bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950">
+                    <Link
+                      to={`/explore/${facility.slug}`}
+                      className="relative block h-36 bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950"
+                    >
                       {facility.cover_image_url && (
                         <img
                           src={facility.cover_image_url}
@@ -272,11 +271,16 @@ export default function Explore() {
                           From ₹{facility.starting_price_inr.toLocaleString("en-IN")}/mo
                         </div>
                       )}
-                    </div>
+                    </Link>
 
                     {/* Body */}
                     <div className="p-5">
-                      <h3 className="text-lg font-bold text-white">{facility.name}</h3>
+                      <Link
+                        to={`/explore/${facility.slug}`}
+                        className="text-lg font-bold text-white transition hover:text-emerald-400"
+                      >
+                        {facility.name}
+                      </Link>
                       {facility.tagline && (
                         <p className="mt-0.5 text-xs font-medium text-emerald-400">
                           {facility.tagline}
@@ -324,13 +328,12 @@ export default function Explore() {
 
                   {/* Card Footer */}
                   <div className="flex items-center gap-2 border-t border-slate-800/80 px-5 py-3.5">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedFacility(facility)}
-                      className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-slate-600 hover:text-white"
+                    <Link
+                      to={`/explore/${facility.slug}`}
+                      className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-center text-xs font-semibold text-slate-200 hover:border-slate-600 hover:text-white"
                     >
                       View Details
-                    </button>
+                    </Link>
                     {waLink && (
                       <a
                         href={waLink}
@@ -349,134 +352,6 @@ export default function Explore() {
           </div>
         )}
       </main>
-
-      {/* Facility Detail Modal */}
-      {selectedFacility && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
-          onClick={() => setSelectedFacility(null)}
-        >
-          <div
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-xl font-bold text-white">{selectedFacility.name}</h2>
-                  {selectedFacility.is_verified && (
-                    <BadgeCheck size={18} className="text-emerald-400" />
-                  )}
-                </div>
-                {selectedFacility.tagline && (
-                  <p className="mt-1 text-sm text-emerald-400">{selectedFacility.tagline}</p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedFacility(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {selectedFacility.bio && (
-              <p className="mt-4 text-sm leading-relaxed text-slate-300">
-                {selectedFacility.bio}
-              </p>
-            )}
-
-            {/* Locations */}
-            {selectedFacility.locations?.length > 0 && (
-              <div className="mt-5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Locations
-                </h3>
-                <div className="mt-2 space-y-2">
-                  {selectedFacility.locations.map((loc) => (
-                    <div
-                      key={loc.id}
-                      className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs"
-                    >
-                      <div className="font-semibold text-white">{loc.name}</div>
-                      <div className="mt-0.5 text-slate-400">
-                        {[loc.address, loc.city, loc.state, loc.pincode]
-                          .filter(Boolean)
-                          .join(", ")}
-                      </div>
-                      {loc.timings && (
-                        <div className="mt-1 flex items-center gap-1 text-emerald-400">
-                          <Clock size={12} />
-                          <span>{loc.timings}</span>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Operating Hours */}
-            {selectedFacility.operating_hours &&
-              Object.keys(selectedFacility.operating_hours).length > 0 && (
-                <div className="mt-5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Operating Hours
-                  </h3>
-                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {Object.entries(selectedFacility.operating_hours).map(([day, hrs]) => (
-                      <div
-                        key={day}
-                        className="rounded-lg border border-slate-800 bg-slate-950/50 px-2.5 py-1.5 text-xs"
-                      >
-                        <span className="font-semibold uppercase text-slate-400">{day}: </span>
-                        <span className="text-slate-200">{String(hrs)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-            {/* Actions */}
-            <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-slate-800 pt-4">
-              {buildWhatsAppLink(selectedFacility) && (
-                <a
-                  href={buildWhatsAppLink(selectedFacility)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400"
-                >
-                  <MessageCircle size={16} />
-                  <span>Enquire on WhatsApp</span>
-                </a>
-              )}
-              {selectedFacility.instagram_handle && (
-                <a
-                  href={`https://instagram.com/${selectedFacility.instagram_handle}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/70 px-3.5 py-2.5 text-xs font-medium text-slate-200 hover:border-slate-600"
-                >
-                  <Link2 size={15} />
-                  <span>@{selectedFacility.instagram_handle}</span>
-                </a>
-              )}
-              {selectedFacility.website_url && (
-                <a
-                  href={selectedFacility.website_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/70 px-3.5 py-2.5 text-xs font-medium text-slate-200 hover:border-slate-600"
-                >
-                  <ExternalLink size={15} />
-                  <span>Website</span>
-                </a>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

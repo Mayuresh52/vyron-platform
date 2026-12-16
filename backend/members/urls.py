@@ -1,8 +1,10 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from .claim_views import MemberClaimView
 from .pass_link_views import MemberPassLinkView
 from .pass_views import MemberPassView
+from .portal_views import MemberPortalSummaryView
 from .public_pass_views import PublicMemberPassView
 from .views import MemberViewSet
 
@@ -10,6 +12,8 @@ router = DefaultRouter()
 router.register("members", MemberViewSet, basename="member")
 
 urlpatterns = [
+    path("members/claim/", MemberClaimView.as_view(), name="member-claim"),
+    path("members/portal-summary/", MemberPortalSummaryView.as_view(), name="member-portal-summary"),
     path("members/<int:member_id>/pass/", MemberPassView.as_view(), name="member-pass"),
     path(
         "members/<int:member_id>/pass-link/",

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import PublicProfileSettings from "../components/PublicProfileSettings";
 import {
   AlertTriangle,
   Building2,
@@ -6,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   Cpu,
+  Globe,
   ImagePlus,
   MapPin,
   MessageSquare,
@@ -53,6 +55,7 @@ const TABS = [
   { label: "Roles & Access", Icon: ShieldCheck },
   { label: "Devices", Icon: Cpu },
   { label: "Organization & Branches", Icon: MapPin },
+  { label: "Public Directory", Icon: Globe },
 ];
 
 const DEFAULT_WA = {
@@ -993,14 +996,19 @@ export default function Settings() {
 
               {tab === 4 && form.catalog && <AccessPanel form={form} setForm={setForm} />}
               {tab === 5 && <DevicesPanel form={form} setForm={setForm} />}
-              {tab === 6 && (
-                <div className="lg:col-span-3">
-                  <OrganizationBranchesPanel />
-                </div>
-              )}
-            </div>
+{tab === 6 && (
+             <div className="lg:col-span-3">
+               <OrganizationBranchesPanel />
+             </div>
+           )}
+           {tab === 7 && (
+             <div className="lg:col-span-3">
+               <PublicProfileSettings />
+             </div>
+           )}
+         </div>
 
-            {showPreview && tab !== 6 && (
+         {showPreview && tab !== 6 && tab !== 7 && (
               <div className="lg:col-span-2">
                 <div className="lg:sticky lg:top-24">
                   <ReceiptPreview form={form} logo={logo} />

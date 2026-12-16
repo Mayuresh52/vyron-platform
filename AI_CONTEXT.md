@@ -27,7 +27,96 @@ VYRON ("Own Your Performance") is a unified sports and fitness ecosystem connect
 ---
 ---
 
-## Coding Agent Execution Rule (Claude Sandbox)
-- Claude runs in a Linux container without the host Windows `.venv`.
-- **DO NOT** run `C:\...`, `pip install`, or `manage.py test` inside the agent shell—edit the code directly and let the user run tests in their Windows terminal.
+## 4. Milestone Tracker
+
+### M2 — Consumer Discovery & Multi-Org Identity (COMPLETED)
+
+**M2.1: Organization & Location Models + Owner Settings — DONE**
+- `Organization` model with `owner` (FK to User) and metadata.
+- `Location` model linked to `Organization` (FK); `Gym.organization` is a **OneToOneField** to `Organization` for backward compatibility (a Gym IS a Location in the Gym OS).
+- `Gym` has **no `timezone` field** — timezone lives on `Location`.
+- `Settings` → *Organization & Branches* page lets owners manage organization details and locations.
+- Tenant isolation preserved via `TenantOwnedModel` on all org-scoped models.
+
+**M2.2: Sports Discovery + Public Directory + Member Portal — DONE**
+- **`sports` app** with `Sport` model and seeded sport taxonomy.
+- **`GET /api/discover/`** — location/sport/budget/availability search with `sports` filter.
+- **Public `/explore`** directory page and **`/explore/:slug`** facility detail pages.
+- **Owner `Settings` → *Public Directory*** (`PublicProfileSettings`) — toggle public visibility, set slug, hero image, description, amenities, sports offered.
+- **Authenticated `/portal`** — member-facing dashboard.
+- **`GET /api/members/portal-summary/`** (`backend/members/portal_views.py`) — returns linked `Member` profiles across all organizations, active membership plans, recent attendance count (30 days), and total CP loyalty balance.
+- Tests: `backend/members/test_portal.py` covers multi-gym profiles, unauthenticated rejection, and cross-user isolation.
+
+### M3 — Member Self-Service & Booking (ACTIVE)
+
+**M3.1 (In Progress): Member Self-Claim & Portal Linking**
+- `POST /api/members/claim/` — claim a member profile via `public_token` (from QR pass page) or email/phone match.
+- `ClaimMembershipModal` component in `/portal` for guided self-claim flow.
+- Creates/updates `OrganizationMember` with role `"member"` (never downgrades existing higher roles: owner, admin, trainer, receptionist, coach).
+- Links `Member.user` to authenticated `User` (enforced by unique constraint: one active member per user per gym).
+
+**M3.2 (Planned): Batch / Slot Scheduling on `/explore/:slug`**
+- Time-slot grid for turf/court facilities.
+- Real-time availability, conflict-free booking via DB exclusion constraints.
+- Guest checkout + logged-in member booking.
+
+**M3.3 (Planned): `/portal` Reservations & Waitlists**
+- My Bookings tab with upcoming/past reservations.
+- Waitlist join/leave with position tracking and auto-promotion notifications.
+
+**M3.4 (Planned): Unified QR Pass Wallet & GST Receipt History**
+- Wallet screen showing all QR passes across gyms.
+- Downloadable GST-compliant receipts for all payments.
+
+---
+
+## 5. Key Engineering Conventions (Avoid Recurring Pitfalls)
+
+| Area | Convention | Rationale |
+|------|------------|-----------|
+| **User Auth** | Custom `User` model authenticates via **`email` + `full_name`** (NO `username` field). | Email is the unique identifier; `full_name` required at registration. |
+| **Organization** | `Organization` **requires `owner=<User>`**; created at signup. | Every org has a single accountable owner. |
+| **Gym ↔ Organization** | `Gym.organization` is a **`OneToOneField`** (not FK). `Gym` has **no `timezone` field**. | `Gym` is a legacy alias for a `Location` in Gym OS; timezone lives on `Location`. |
+| **Member Identity** | `Member` has **no `member_code` field**. Uses `qr_token` (24-char hex) and `public_token` (url-safe) for public links. | Tokens are unguessable; no sequential codes. |
+| **Subscription Snapshots** | `MemberSubscription` stores **`plan_name`** and **`price`** directly (copied at purchase). | Price changes never rewrite history; subscriptions are immutable after creation. |
+| **Test Runner (Windows)** | Path: `C:\Users\mayur\gym-saas\backend\.venv\Scripts\python.exe manage.py test` | Agent sandbox is Linux without the host `.venv` — never run this inside the agent. |
+
+---
+
+## 6. Repository Structure (Key Apps)
+
+```
+backend/
+├── accounts/         # Custom User, auth, OrganizationMember RBAC
+├── organizations/    # Organization, Location models + PublicProfileSettings
+├── sports/           # Sport taxonomy + discovery endpoint
+├── gyms/             # Gym (tenant), tenancy, timeutils
+├── members/          # Member, MemberProfileSerializer, portal_views, claim flow
+├── memberships/      # MembershipPlan, MemberSubscription
+├── payments/         # Payment ledger, receipts
+├── attendance/       # Attendance (check-ins, one/day constraint)
+├── loyalty/          # PointTransaction (append-only CP ledger), RewardTier
+├── member_imports/   # CSV import with rollback
+├── staff/            # Staff roles, shifts
+├── trainers/         # Trainer assignments, schedules
+├── workouts/         # Workout plans, logs
+├── reports/          # Analytics, revenue, retention
+├── notifications/    # In-app, email, push
+└── config/           # Django settings, urls
+
+frontend/
+└── src/
+    ├── pages/
+    │   ├── explore/          # Public directory + facility detail
+    │   ├── portal/           # Member dashboard + claim modal
+    │   ├── settings/         # Owner settings (Org, Public Directory)
+    │   └── ...
+    └── components/
+```
+
+---
+
+## 7. Coding Agent Execution Rule (Claude Sandbox)
+- Claude runs in a Linux container **without the host Windows `.venv`**.
+- **DO NOT** run `C:\...`, `pip install`, or `manage.py test` inside the agent shell — edit the code directly and let the user run tests in their Windows terminal.
 - Always check the latest numbered migration in `<app>/migrations/` before creating a new migration, and verify all serializer imports/fields against `models.py`.

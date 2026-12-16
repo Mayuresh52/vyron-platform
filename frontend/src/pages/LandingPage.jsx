@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Compass,
   CreditCard,
   Database,
   Dumbbell,
@@ -223,7 +224,7 @@ const LEADERBOARD_DEMO = [
     name: "Vikram Shinde",
     tier: RANK_TIERS[3],
     earned: 2490,
-    balance: 490,
+    balance: 690,
     nextName: "Diamond",
     remaining: 510,
     pct: 64,
@@ -232,19 +233,18 @@ const LEADERBOARD_DEMO = [
   },
 ];
 
-/* Illustrative Analytics Dataset across 4 interactive time ranges */
 const ANALYTICS_DATA = {
   "7d": {
     label: "Last 7 Days",
     revenue: 48500,
-    prevRevenue: 41200,
-    revenueSeries: [5200, 6800, 6100, 7900, 8400, 7600, 6500],
+    prevRevenue: 42000,
+    revenueSeries: [5200, 6800, 6100, 7400, 8100, 8600, 6300],
     labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-    checkins: [92, 108, 101, 119, 126, 114, 74],
-    peakHour: "6:00 AM – 8:00 AM",
-    dist: { active: 312, expired: 38, upcoming: 19, noPlan: 14 },
-    payments: { upi: 64, cash: 26, bank: 10 },
-    growth: { newMembers: 14, renewals: 21, collectionRate: "94%", dues: "₹8,400" },
+    checkins: [108, 122, 117, 131, 138, 129, 84],
+    peakHour: "6:30 AM – 8:30 AM",
+    dist: { active: 318, expired: 34, upcoming: 19, noPlan: 12 },
+    payments: { upi: 72, cash: 20, bank: 8 },
+    growth: { newMembers: 14, renewals: 23, collectionRate: "96%", dues: "₹8,500" },
   },
   "30d": {
     label: "Last 30 Days",
@@ -423,6 +423,12 @@ export default function LandingPage() {
           </a>
 
           <nav className="hidden items-center gap-5 text-xs font-semibold text-slate-400 lg:flex">
+            <Link
+              to="/explore"
+              className="inline-flex items-center gap-1.5 text-emerald-400 transition hover:text-emerald-300"
+            >
+              <Compass size={14} /> Explore Facilities
+            </Link>
             <a href="#showcase" className="transition hover:text-white">
               Live Dashboard
             </a>
@@ -484,6 +490,13 @@ export default function LandingPage() {
         {mobileOpen && (
           <div className="space-y-4 border-t border-white/[0.07] bg-[#080c15] px-5 py-5 md:hidden">
             <nav className="flex flex-col space-y-3 text-sm font-medium text-slate-300">
+              <Link
+                to="/explore"
+                onClick={() => setMobileOpen(false)}
+                className="inline-flex items-center gap-2 font-semibold text-emerald-400"
+              >
+                <Compass size={16} /> Explore Facilities
+              </Link>
               <a href="#showcase" onClick={() => setMobileOpen(false)}>
                 Live Dashboard
               </a>
@@ -556,12 +569,12 @@ export default function LandingPage() {
               >
                 Start for Free <ArrowRight size={17} />
               </Link>
-              <a
-                href="#showcase"
+              <Link
+                to="/explore"
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.03] px-7 py-3.5 text-sm font-semibold text-white transition hover:border-white/30 hover:bg-white/[0.06] sm:w-auto sm:text-base"
               >
-                Explore Vyron
-              </a>
+                <Compass size={17} className="text-emerald-400" /> Explore Facilities
+              </Link>
               <a
                 href={WHATSAPP_URL}
                 target="_blank"
@@ -1885,6 +1898,9 @@ export default function LandingPage() {
         <div className="mx-auto mt-6 flex max-w-7xl flex-wrap justify-between gap-3 border-t border-white/[0.06] px-4 pt-5 text-[11px] text-slate-500 sm:px-8">
           <p>© {new Date().getFullYear()} VYRON. All rights reserved.</p>
           <div className="flex gap-4">
+            <Link to="/explore" className="hover:text-slate-300">
+              Explore Facilities
+            </Link>
             <Link to="/feedback" className="hover:text-slate-300">
               Feedback
             </Link>

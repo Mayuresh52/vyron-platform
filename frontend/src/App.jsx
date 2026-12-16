@@ -1,5 +1,7 @@
 import Workouts from "./pages/Workouts";
 import Explore from "./pages/Explore";
+import FacilityDetail from "./pages/FacilityDetail";
+import MemberPortal from "./pages/MemberPortal";
 import AcceptInvitation from "./pages/AcceptInvitation";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./AuthContext";
@@ -40,6 +42,15 @@ function RequireAuth({ children }) {
   return children;
 }
 
+function RequireUser({ children }) {
+  const { session, loading } = useAuth();
+
+  if (loading) return <p className="p-8 text-slate-400">Loading...</p>;
+  if (!session) return <Navigate to="/login" replace />;
+
+  return children;
+}
+
 function HomeGate() {
   const { session, loading } = useAuth();
 
@@ -71,7 +82,6 @@ function OwnerOnly({ children }) {
   return <RequireRole roles={["owner"]}>{children}</RequireRole>;
 }
 
-// Opens the page for anyone who has at least one of these switches.
 function RequirePerm({ perms, children }) {
   const { can } = useAuth();
 
@@ -87,12 +97,21 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/feedback" element={<FeedbackPage />} />
-      <Route path="/explore" element={<Explore />} />      
+      <Route path="/explore" element={<Explore />} />
+      <Route path="/explore/:slug" element={<FacilityDetail />} />
       <Route path="/register" element={<Register />} />
       <Route path="/receipt/:token" element={<Receipt />} />
       <Route path="/m/:token" element={<MemberPass />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route
+        path="/portal"
+        element={
+          <RequireUser>
+            <MemberPortal />
+          </RequireUser>
+        }
+      />
 
       <Route path="/staff/accept-invitation" element={<AcceptInvitation />} />
 
