@@ -9,8 +9,7 @@
 - [x] Phase 1 (Track A): Live Gym Pilot Hardening
 
 ## Active / Upcoming
-- [x] **M2.1.1:** `Organization` & `Location` models + `Gym.organization` link (Completed)
-- [ ] **M2.1.2:** Backfill data migration & auto-provisioning on registration
+- [x] **M2.1.2:** Backfill data migration & auto-provisioning on registration (In Progress)
 - [ ] **M2.1.3:** Organization & Location CRUD APIs + tests
 - [ ] **M2.2:** Multi-Organization User Identity (`OrganizationMember`)
 
@@ -43,3 +42,32 @@ Three critical issues were fixed:
 2. **test_org_type_choices iteration** - Fixed iteration from `Organization.OrgType.values` (plain strings) to `Organization.OrgType` (enum members) so `.label` attribute access works correctly.
 
 3. **test_location_address_fields Decimal precision** - Fixed latitude/longitude test values from floats (`19.0760`, `72.8777`) to proper `Decimal("17.659918")` and `Decimal("75.906391")` to match `DecimalField(max_digits=9, decimal_places=6)` constraint.
+
+## M2.1.2 Implementation Details
+
+### Files Created
+- `backend/gyms/migrations/0013_backfill_gym_organizations.py` - Backfill migration with `forward_backfill()` and `reverse_backfill()` functions
+
+### Files Modified
+- `backend/gyms/serializers.py` - Updated `GymRegistrationSerializer.create()` to auto-create Organization and Location
+
+### Backfill Migration Logic
+The `forward_backfill()` function:
+- Iterates over all Gyms without an `organization`
+- Finds the owner user from `GymMembership` (ordered by `created_at`, `id`)
+- Creates Organization with auto-generated unique slug
+- Creates primary Location with gym address details
+- Links `gym.organization` to the new Organization
+- Safely skips Gyms without an owner (orphaned/test gyms)
+
+The `reverse_backfill()` function:
+- Removes organization links for auto-created gym-type organizations
+- Deletes associated locations and organizations
+- Preserves manually created organizations
+
+### Registration Auto-Provisioning
+When a new gym registers via `POST /api/auth/register-gym/`:
+1. Creates User and Gym as before
+2. Creates `Organization` with `org_type="gym"`, linked to the user as owner
+3. Creates primary `Location` named "Main Branch" with gym's address info
+4. Links `gym.organization = org`

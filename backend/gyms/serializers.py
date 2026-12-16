@@ -4,6 +4,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from accounts.models import User
+from organizations.models import Organization, Location
 
 from .models import Gym, GymMembership, GymSettings
 
@@ -61,7 +62,34 @@ class GymRegistrationSerializer(serializers.Serializer):
             contact_phone=validated_data.get("gym_contact_phone", ""),
         )
         GymSettings.objects.create(gym=gym)
-        GymMembership.objects.create(
+        gym_membership = GymMembership.objects.create(
             user=user, gym=gym, role=GymMembership.Role.OWNER
         )
+
+        # Create Organization for the new gym
+        org = Organization.objects.create(
+            name=gym.name,
+            org_type=Organization.OrgType.GYM,
+            owner=user,
+            contact_phone=gym.contact_phone,
+            is_active=gym.is_active,
+        )
+
+        # Create primary Location for the organization
+        Location.objects.create(
+            organization=org,
+            name="Main Branch",
+            is_primary=True,
+            address=gym.address,
+            city=gym.city,
+            state=gym.state,
+            country=gym.country,
+            timings=gym.timings,
+            is_active=gym.is_active,
+        )
+
+        # Link gym to organization
+        gym.organization = org
+        gym.save(update_fields=["organization"])
+
         return {"user": user, "gym": gym}

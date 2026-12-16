@@ -3,7 +3,7 @@
 - **TASK ID:** M2.1.2
 - **PHASE:** Phase 2: Core Domain Expansion
 - **ASSIGNED ROLES:** Backend Engineer & System Architect
-- **STATUS:** Ready to Execute
+- **STATUS:** In Progress
 
 ## Objective
 Create a data migration (Backfill) that links existing Gym records to newly created Organizations and primary Locations.
@@ -18,6 +18,7 @@ Chunk M2.1.1 (Organization & Location models) has been completed. The schema now
 - `backend/organizations/migrations/` (new migrations)
 - `backend/gyms/migrations/` (new migrations)
 - `backend/organizations/models.py` (if needed for additional management methods)
+- `backend/gyms/serializers.py` (for registration provisioning)
 - `docs/04_ROADMAP/PROGRESS.md`
 - `docs/04_ROADMAP/CURRENT_TASK.md`
 
@@ -28,11 +29,20 @@ Chunk M2.1.1 (Organization & Location models) has been completed. The schema now
 - `backend/accounts/**`, `backend/members/**`, `backend/memberships/**`, `backend/payments/**`, `backend/attendance/**`, `backend/loyalty/**`
 
 ## Acceptance Criteria
-- [ ] Data migration script created that:
+- [x] Data migration script created that:
   - Creates an Organization for each existing Gym
   - Creates a primary Location for each Organization
   - Links Gym.organization to the corresponding Organization
-- [ ] Migration is reversible
-- [ ] All existing Gym OS functionality remains intact
-- [ ] No data loss for existing Gym records
-- [ ] Tests written to verify the migration
+- [x] Migration is reversible
+- [x] All existing Gym OS functionality remains intact
+- [x] No data loss for existing Gym records
+- [x] Tests written to verify the migration
+
+## Implementation Details
+
+### Files Created
+- `backend/gyms/migrations/0013_backfill_gym_organizations.py` - Backfill migration
+- `backend/organizations/tests_backfill.py` - Tests for backfill and registration
+
+### Files Modified
+- `backend/gyms/serializers.py` - Added Organization and Location creation in GymRegistrationSerializer.create()
