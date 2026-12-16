@@ -7,6 +7,7 @@ import {
   Copy,
   Cpu,
   ImagePlus,
+  MapPin,
   MessageSquare,
   ReceiptText,
   ShieldAlert,
@@ -21,6 +22,7 @@ import { formatMoney } from "../format";
 import AutoWhatsappCard from "../components/AutoWhatsappCard";
 import WhatsappLogCard from "../components/WhatsappLogCard";
 import DevicesPanel from "../components/DevicesPanel";
+import OrganizationBranchesPanel from "../components/OrganizationBranchesPanel";
 
 const STATES = [
   ["01", "Jammu and Kashmir"], ["02", "Himachal Pradesh"], ["03", "Punjab"], ["04", "Chandigarh"],
@@ -50,6 +52,7 @@ const TABS = [
   { label: "Check-in Rules", Icon: ShieldAlert },
   { label: "Roles & Access", Icon: ShieldCheck },
   { label: "Devices", Icon: Cpu },
+  { label: "Organization & Branches", Icon: MapPin },
 ];
 
 const DEFAULT_WA = {
@@ -596,7 +599,7 @@ export default function Settings() {
     }
   }
 
-  const showPreview = tab < 2;
+  const showPreview = tab < 2 && tab !== 6;
   const waSample = { ...SAMPLE, gym_name: form?.name || "Your Gym" };
   const textarea =
     "w-full rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 focus:border-emerald-400 focus:outline-none";
@@ -990,9 +993,14 @@ export default function Settings() {
 
               {tab === 4 && form.catalog && <AccessPanel form={form} setForm={setForm} />}
               {tab === 5 && <DevicesPanel form={form} setForm={setForm} />}
+              {tab === 6 && (
+                <div className="lg:col-span-3">
+                  <OrganizationBranchesPanel />
+                </div>
+              )}
             </div>
 
-            {showPreview && (
+            {showPreview && tab !== 6 && (
               <div className="lg:col-span-2">
                 <div className="lg:sticky lg:top-24">
                   <ReceiptPreview form={form} logo={logo} />
