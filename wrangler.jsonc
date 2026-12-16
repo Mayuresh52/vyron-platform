@@ -1,0 +1,14 @@
+﻿{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vyron-gym-saas",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-15",
+  "build": {
+    "command": "npm --prefix frontend ci && VITE_API_BASE_URL=https://vyron-gym-saas.onrender.com npm --prefix frontend run build"
+  },
+  "assets": {
+    "directory": "./frontend/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  }
+}

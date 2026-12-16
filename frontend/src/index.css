@@ -1,0 +1,139 @@
+@import "tailwindcss";
+/* ===== Slate-blue + emerald theme ===== */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-slate-950: #101827; /* sidebar */
+  --color-slate-900: #0b1120; /* page background */
+  --color-slate-800: #1a2438; /* inputs, hover */
+  --color-slate-700: #253349; /* borders */
+  --color-slate-600: #3a4a63;
+  --color-slate-500: #64748b;
+  --color-slate-400: #94a3b8; /* secondary text */
+  --color-slate-300: #cbd5e1;
+  --color-slate-200: #e2e8f0;
+  --color-slate-100: #f1f5f9; /* main text */
+}
+
+body {
+background-color: var(--color-slate-900, #0b1120);
+  font-weight: 400;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-variant-numeric: tabular-nums;
+}
+
+h1 { font-weight: 700; }
+h1, h2, h3 { font-family: "Plus Jakarta Sans", "Inter Variable", ui-sans-serif, system-ui, sans-serif; }
+h2, h3 { font-weight: 600; }
+
+/* Every card in the app: solid, 16px radius, one subtle border and shadow */
+.bg-slate-800\/50 {
+background-color: var(--app-card, #151f30);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.bg-slate-800\/50:hover {
+  border-color: rgb(255 255 255 / 0.16);
+}
+
+/* Clickable cards lift a little */
+a.bg-slate-800\/50:hover,
+.lift:hover {
+  transform: translateY(-2px);
+border-color: color-mix(in srgb, var(--color-emerald-400, #34d399) 40%, transparent);
+  box-shadow: 0 8px 24px -10px rgb(0 0 0 / 0.6);
+}
+
+.skeleton {
+  border-radius: 0.75rem;
+  background: linear-gradient(90deg, #151f30 25%, #1d2a40 50%, #151f30 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+}
+@keyframes shimmer {
+  to { background-position: -200% 0; }
+}
+/* Themed checkboxes */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin: 0;
+  cursor: pointer;
+  border: 1.5px solid #3b4d6b;
+  border-radius: 6px;
+  background-color: #0f172a;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 12px 12px;
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+input[type="checkbox"]:hover {
+  border-color: #10b981;
+}
+input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+}
+input[type="checkbox"]:checked {
+  background-color: #10b981;
+  border-color: #10b981;
+  background-image: url("data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='none' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M3.5 8.5l3 3 6-7' stroke='%23052e1f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3e%3c/svg%3e");
+}
+input[type="checkbox"]:indeterminate {
+  background-color: #10b981;
+  border-color: #10b981;
+  background-image: url("data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='none' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M4 8h8' stroke='%23052e1f' stroke-width='2.2' stroke-linecap='round'/%3e%3c/svg%3e");
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+
+
+/* ===== Custom Dark Theme Scrollbar ===== */
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #475569 #0b1220;
+}
+
+/* Chrome, Edge, Safari */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0b1220;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 999px;
+  border: 2px solid #0b1220;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #10b981;
+}
+
+::-webkit-scrollbar-corner {
+  background: #0b1220;
+}
+input[type="date"],
+input[type="time"] {
+  color-scheme: dark;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.85;
+}

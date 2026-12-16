@@ -1,0 +1,39 @@
+﻿{$SITE_ADDRESS} {
+    encode gzip zstd
+
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    # Serve uploaded gym logos directly from persistent volume
+    handle_path /api/media/* {
+        root * /srv/media
+        file_server
+    }
+
+    # Serve Django Admin static files
+    handle /static/* {
+        root * /srv/staticfiles
+        file_server
+    }
+
+    # Proxy API and webhooks to Gunicorn
+    handle /api/* {
+        reverse_proxy backend:8000
+    }
+
+    # Proxy custom Django Admin URL to Gunicorn
+    handle /{$ADMIN_PATH}* {
+        reverse_proxy backend:8000
+    }
+
+    # Serve React Single-Page Application (SPA) with index.html fallback
+    handle {
+        root * /srv/frontend
+        try_files {path} /index.html
+        file_server
+    }
+}

@@ -1,0 +1,741 @@
+
+==================== backend\config\urls.py ====================
+
+from django.contrib import admin
+from django.urls import include, path
+from django.conf import settings
+from django.conf.urls.static import static
+from payments.receipt_views import PublicReceiptView
+from gyms.branding import GymLogoView
+from gyms.profile import GymProfileView
+
+urlpatterns = [
+    path(settings.ADMIN_URL, admin.site.urls),
+    path("api/auth/", include("gyms.urls")),
+    path("api/auth/", include("accounts.urls")),
+    path("api/", include("memberships.urls")),
+    path("api/", include("members.urls")),
+    path("api/", include("payments.urls")),
+    path("api/", include("attendance.urls")),
+    path("api/", include("member_imports.urls")),
+    path("api/", include("staff.urls")),
+    path("api/", include("trainers.urls")),
+    path("api/", include("workouts.urls")),
+    path("api/", include("reports.urls")),
+    path("api/", include("notifications.urls")),
+    path("api/", include("loyalty.urls")),
+    path("api/gym/logo/", GymLogoView.as_view(), name="gym-logo"),
+    path("api/gym/", GymProfileView.as_view(), name="gym-profile"),
+    path("api/receipts/<str:token>/", PublicReceiptView.as_view(), name="public-receipt"),
+]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+==================== backend\members\models.py ====================
+
+import secrets
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+from gyms.tenancy import TenantOwnedModel
+
+
+def generate_qr_token():
+    """24 random hex characters for a member's QR pass. Never guessable, never in lists."""
+    return secrets.token_hex(12)
+
+
+def generate_public_token():
+    """Private link token for the member's public points page. Longer than the QR code."""
+    return secrets.token_urlsafe(18)
+
+
+class Member(TenantOwnedModel):
+    """A person who trains at a gym. Not a login user."""
+
+    class Gender(models.TextChoices):
+        MALE = "male", "Male"
+        FEMALE = "female", "Female"
+        OTHER = "other", "Other"
+
+    full_name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=20)
+    email = models.EmailField(blank=True)
+    gender = models.CharField(max_length=10, choices=Gender.choices, blank=True)
+    date_of_birth = models.DateField(null=True, blank=True)
+    address = models.CharField(max_length=255, blank=True)
+    emergency_contact = models.CharField(max_length=150, blank=True)
+    # Members are deactivated, never deleted, so their history survives.
+    is_active = models.BooleanField(default=True)
+    cp_balance = models.IntegerField(default=0)  # cached total of the CP ledger
+    # Secret scan code for the QR / barcode pass. Random and unique; never sent in lists.
+    qr_token = models.CharField(max_length=32, unique=True, default=generate_qr_token, editable=False)
+    # Number printed or stored on an RFID card or tag. Empty means no card.
+    card_number = models.CharField(max_length=20, null=True, blank=True)
+    # Private link to the public "my points" page. Empty until first needed; clearing it revokes the link.
+    public_token = models.CharField(max_length=32, unique=True, null=True, blank=True, editable=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["full_name"]
+        constraints = [
+            # Phone is unique inside one gym, not across all gyms.
+            models.UniqueConstraint(
+                fields=["gym", "phone"], name="unique_member_phone_per_gym"
+            ),
+            # A card belongs to one member per gym (members without a card are ignored).
+            models.UniqueConstraint(
+                fields=["gym", "card_number"],
+                condition=Q(card_number__isnull=False),
+                name="unique_member_card_per_gym",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.full_name} ({self.gym.name})"
+from attendance.models import Attendance  # noqa: F401,E402    
+
+==================== backend\memberships\models.py ====================
+
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.db.models import F, Q
+
+from gyms.tenancy import TenantOwnedModel
+
+
+class MembershipPlan(TenantOwnedModel):
+    """A plan a gym sells to its members, e.g. Monthly or Quarterly."""
+
+    name = models.CharField(max_length=100)
+    duration_days = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    price = models.DecimalField(
+        max_digits=10, decimal_places=2, validators=[MinValueValidator(0)]
+    )
+    is_active = models.BooleanField(default=True)  # cached total of the CP ledger
+    bonus_cp = models.PositiveIntegerField(default=0)  # CP given when fully paid
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            # Plan names are unique inside one gym, not across all gyms.
+            models.UniqueConstraint(
+                fields=["gym", "name"], name="unique_plan_name_per_gym"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.gym.name})"
+
+
+class MemberSubscription(TenantOwnedModel):
+    """One purchase of a plan by a member. Created, then cancelled, never edited."""
+
+    member = models.ForeignKey(
+        "members.Member", on_delete=models.PROTECT, related_name="subscriptions"
+    )
+    plan = models.ForeignKey(
+        MembershipPlan, on_delete=models.PROTECT, related_name="subscriptions"
+    )
+    # Copied from the plan at purchase time, so later price changes
+    # never rewrite history.
+    plan_name = models.CharField(max_length=100)
+    price = models.DecimalField(max_digits=10, decimal_places=2)
+    start_date = models.DateField()
+    end_date = models.DateField()  # inclusive
+    is_cancelled = models.BooleanField(default=False)
+    # Copied from the plan at purchase, like plan_name and price.
+    bonus_cp = models.PositiveIntegerField(default=0)
+    loyalty_discount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    loyalty_cp_spent = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-start_date", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(end_date__gte=F("start_date")),
+                name="subscription_end_not_before_start",
+            ),
+        ]
+
+    def status_on(self, today):
+        """Computed from dates, so it can never go stale at midnight."""
+        if self.is_cancelled:
+            return "cancelled"
+        if today < self.start_date:
+            return "upcoming"
+        if today > self.end_date:
+            return "expired"
+        return "active"
+
+    def __str__(self):
+        return f"{self.member.full_name}: {self.plan_name} ({self.start_date} to {self.end_date})"
+
+==================== backend\payments\models.py ====================
+
+import secrets
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models, transaction
+from django.db.models import Q
+
+from gyms.tenancy import TenantOwnedModel
+
+
+class Payment(TenantOwnedModel):
+    """Money received from a member. Append-only: voided, never edited or deleted."""
+
+    class Method(models.TextChoices):
+        CASH = "cash", "Cash"
+        UPI = "upi", "UPI"
+        BANK_TRANSFER = "bank_transfer", "Bank transfer"
+
+    member = models.ForeignKey(
+        "members.Member", on_delete=models.PROTECT, related_name="payments"
+    )
+    subscription = models.ForeignKey(
+        "memberships.MemberSubscription",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="payments",
+    )
+    amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    method = models.CharField(max_length=20, choices=Method.choices)
+    paid_on = models.DateField()  # the gym-local calendar date of the payment
+    reference = models.CharField(max_length=100, blank=True)  # UPI / bank txn ID
+    notes = models.CharField(max_length=255, blank=True)
+
+    received_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
+    # Voiding keeps the row for the audit trail.
+    is_void = models.BooleanField(default=False)
+    void_reason = models.CharField(max_length=255, blank=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-paid_on", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0), name="payment_amount_positive"
+            ),
+        ]
+        indexes = [
+            # Revenue reports will filter by gym and date range.
+            models.Index(fields=["gym", "paid_on"]),
+        ]
+
+    def __str__(self):
+        return f"{self.amount} from {self.member.full_name} on {self.paid_on}"
+
+    def save(self, *args, **kwargs):
+        creating = self._state.adding
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            if creating:
+                from .emails import email_new_receipt
+                from .receipts import ensure_receipt
+
+                receipt = ensure_receipt(self)
+                transaction.on_commit(lambda: email_new_receipt(receipt.pk))
+
+            # CP: give the plan bonus when the dues reach zero, take it back on a void.
+            if self.subscription_id:
+                from loyalty.services import (
+                    credit_plan_bonus_if_paid,
+                    reverse_plan_bonus_if_unpaid,
+                )
+
+                if creating and not self.is_void:
+                    credit_plan_bonus_if_paid(self.subscription)
+                elif self.is_void:
+                    reverse_plan_bonus_if_unpaid(self.subscription)
+
+
+def new_receipt_token():
+    return secrets.token_urlsafe(24)
+
+
+class Receipt(TenantOwnedModel):
+    """Proof of one payment. Created automatically; the token is a private share link."""
+
+    payment = models.OneToOneField(
+        Payment, on_delete=models.PROTECT, related_name="receipt"
+    )
+    number = models.PositiveIntegerField()  # 1, 2, 3 ... counted per gym
+    token = models.CharField(
+        max_length=40, unique=True, default=new_receipt_token, editable=False
+    )
+    emailed_at = models.DateTimeField(null=True, blank=True)  # when last emailed
+    # Copied from the gym when the receipt is made, so old receipts never change.
+    gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    gst_number = models.CharField(max_length=15, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-number"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["gym", "number"], name="unique_receipt_number_per_gym"
+            ),
+        ]
+
+    @property
+    def code(self):
+        return f"RC-{self.number:04d}"
+
+==================== backend\attendance\models.py ====================
+
+from django.conf import settings
+from django.db import models
+
+from gyms.tenancy import TenantOwnedModel
+
+
+class Attendance(TenantOwnedModel):
+    """One gym visit. Created by check-in, removed only by the owner."""
+
+    class Method(models.TextChoices):
+        MANUAL = "manual", "Manual"
+        QR = "qr", "QR / barcode"
+        CARD = "card", "RFID card"
+        DEVICE = "device", "Biometric device"  # reserved for the future fingerprint step
+
+    member = models.ForeignKey(
+        "members.Member", on_delete=models.PROTECT, related_name="attendances"
+    )
+    checked_in_at = models.DateTimeField(auto_now_add=True)  # UTC instant
+    # The gym-local calendar day, which is what "one check-in per day" means.
+    date = models.DateField()
+    # True only when the member had no active subscription and staff overrode.
+    was_override = models.BooleanField(default=False)
+    # How the visit was recorded. Existing rows become "manual", which is correct.
+    method = models.CharField(
+        max_length=10, choices=Method.choices, default=Method.MANUAL
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
+    class Meta:
+        ordering = ["-checked_in_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["gym", "member", "date"], name="one_checkin_per_member_per_day"
+            ),
+        ]
+        indexes = [
+            # Daily attendance counts and reports filter by gym and date.
+            models.Index(fields=["gym", "date"]),
+        ]
+
+    def __str__(self):
+        return f"{self.member.full_name} on {self.date}"
+
+==================== backend\loyalty\models.py ====================
+
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.db.models import F, Q
+
+from gyms.tenancy import TenantOwnedModel
+
+
+class LoyaltyConfig(TenantOwnedModel):
+    """CP settings for one gym (exactly one row per gym)."""
+
+    is_enabled = models.BooleanField(default=True)
+    base_cp_per_checkin = models.PositiveIntegerField(default=10)
+
+    # Festival / promo boost
+    promo_is_active = models.BooleanField(default=False)
+    promo_title = models.CharField(max_length=60, blank=True)
+    promo_cp_per_checkin = models.PositiveIntegerField(null=True, blank=True)
+    promo_start_date = models.DateField(null=True, blank=True)
+    promo_end_date = models.DateField(null=True, blank=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["gym"], name="one_loyalty_config_per_gym"),
+            models.CheckConstraint(
+                condition=Q(promo_start_date__isnull=True)
+                | Q(promo_end_date__isnull=True)
+                | Q(promo_end_date__gte=F("promo_start_date")),
+                name="loyalty_promo_dates_in_order",
+            ),
+        ]
+
+    def effective_checkin_cp(self, on_date):
+        """(cp, promo_title_or_None) for a check-in on this gym-local date."""
+        promo_on = (
+            self.promo_is_active
+            and self.promo_cp_per_checkin is not None
+            and (self.promo_start_date is None or on_date >= self.promo_start_date)
+            and (self.promo_end_date is None or on_date <= self.promo_end_date)
+        )
+        if promo_on:
+            return self.promo_cp_per_checkin, (self.promo_title or "Special offer")
+        return self.base_cp_per_checkin, None
+
+
+class RewardTier(TenantOwnedModel):
+    """A coupon rule: spend X CP, get Y% off a renewal."""
+
+    class RewardType(models.TextChoices):
+        MEMBERSHIP_DISCOUNT = "membership_discount", "Membership discount"
+        # STORE_ITEM will be added when the gym store exists.
+
+    name = models.CharField(max_length=100)
+    reward_type = models.CharField(
+        max_length=30, choices=RewardType.choices, default=RewardType.MEMBERSHIP_DISCOUNT
+    )
+    cp_required = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    discount_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
+    max_discount_amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+    )
+    # Empty = valid on every plan.
+    applicable_plans = models.ManyToManyField(
+        "memberships.MembershipPlan", blank=True, related_name="reward_tiers"
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["cp_required", "id"]
+
+    def __str__(self):
+        return f"{self.name} ({self.cp_required} CP)"
+
+
+class PointTransaction(TenantOwnedModel):
+    """The CP ledger. Rows are only ever added, never edited or deleted."""
+
+    class SourceType(models.TextChoices):
+        CHECKIN = "checkin", "Check-in"
+        PLAN_BONUS = "plan_bonus", "Plan bonus"
+        RENEWAL_REDEMPTION = "renewal_redemption", "Renewal coupon"
+        MANUAL_ADJUSTMENT = "manual_adjustment", "Manual adjustment"
+        STORE_PURCHASE = "store_purchase", "Store purchase"
+
+    member = models.ForeignKey(
+        "members.Member", on_delete=models.PROTECT, related_name="point_transactions"
+    )
+    cp_amount = models.IntegerField()  # positive = earned, negative = spent
+    source_type = models.CharField(max_length=30, choices=SourceType.choices)
+    # e.g. "att-15" or "sub-8". With source_type it can only be used once per gym,
+    # so the same check-in or subscription can never pay out twice.
+    reference_id = models.CharField(max_length=60)
+    note = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["gym", "source_type", "reference_id"],
+                name="unique_point_reference_per_gym",
+            ),
+        ]
+        indexes = [models.Index(fields=["gym", "source_type"])]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("CP ledger rows cannot be edited. Add a new row instead.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("CP ledger rows cannot be deleted.")
+
+    def __str__(self):
+        return f"{self.cp_amount:+d} CP for {self.member_id} ({self.source_type})"
+
+==================== backend\staff\models.py ====================
+
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+from gyms.models import Gym
+
+
+class Invitation(models.Model):
+
+    class Role(models.TextChoices):
+        RECEPTIONIST = "receptionist", "Receptionist"
+        TRAINER = "trainer", "Trainer"
+
+    gym = models.ForeignKey(
+        Gym,
+        on_delete=models.CASCADE,
+        related_name="invitations",
+    )
+
+    email = models.EmailField()
+
+    role = models.CharField(
+        max_length=20,
+        choices=Role.choices,
+    )
+
+    token_hash = models.CharField(
+        max_length=64,
+        unique=True,
+    )
+
+    expires_at = models.DateTimeField()
+
+    accepted_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="sent_gym_invitations",
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["gym", "email"],
+                name="staff_inv_gym_email_idx",
+            ),
+        ]
+
+    @property
+    def is_expired(self):
+        return timezone.now() >= self.expires_at
+
+    @property
+    def is_accepted(self):
+        return self.accepted_at is not None
+
+    def __str__(self):
+        return f"{self.email} - {self.role} ({self.gym.name})"
+
+==================== backend\trainers\models.py ====================
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+from gyms.tenancy import TenantOwnedModel
+
+
+class TrainerAssignment(TenantOwnedModel):
+    """Says which trainer looks after which member.
+
+    Never deleted: unassigning sets is_active=False, so history is kept.
+    """
+
+    member = models.ForeignKey(
+        "members.Member",
+        on_delete=models.PROTECT,
+        related_name="trainer_assignments",
+    )
+    trainer = models.ForeignKey(
+        "gyms.GymMembership",
+        on_delete=models.PROTECT,
+        related_name="trainer_assignments",
+    )
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    assigned_at = models.DateTimeField(auto_now_add=True)
+    unassigned_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-assigned_at"]
+        constraints = [
+            # A member can have only ONE active trainer at a time.
+            models.UniqueConstraint(
+                fields=["member"],
+                condition=Q(is_active=True),
+                name="one_active_trainer_per_member",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["gym", "trainer", "is_active"]),
+        ]
+
+    def __str__(self):
+        return f"{self.member_id} -> {self.trainer_id} (active={self.is_active})"
+
+==================== backend\workouts\models.py ====================
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+from gyms.tenancy import TenantOwnedModel
+
+
+class WorkoutPlan(TenantOwnedModel):
+    """A reusable template, e.g. 'Beginner Fat Loss'. Gym-wide."""
+
+    name = models.CharField(max_length=120)
+    goal = models.CharField(max_length=120, blank=True)
+    difficulty = models.CharField(max_length=20, blank=True)  # Beginner / Intermediate / Advanced
+    notes = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)  # archive instead of delete
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class WorkoutPlanItem(models.Model):
+    """One exercise line inside a template."""
+
+    plan = models.ForeignKey(
+        WorkoutPlan, on_delete=models.CASCADE, related_name="items"
+    )
+    day = models.PositiveSmallIntegerField(default=1)  # Day 1, Day 2, ...
+    day_title = models.CharField(max_length=60, blank=True)  # "Chest & Triceps"
+    order = models.PositiveSmallIntegerField(default=0)
+    exercise = models.CharField(max_length=120)
+    muscle = models.CharField(max_length=30, blank=True)
+    sets = models.PositiveSmallIntegerField(default=3)
+    reps = models.CharField(max_length=20, default="10")  # "10" or "8-12"
+    rest_seconds = models.PositiveSmallIntegerField(default=60)
+    # Exercises of one day that share this number are a superset.
+    superset = models.PositiveSmallIntegerField(null=True, blank=True)
+    notes = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["day", "order", "id"]
+
+
+class MemberWorkoutPlan(TenantOwnedModel):
+    """A plan given to one member. Contents are COPIED at assignment time."""
+
+    member = models.ForeignKey(
+        "members.Member", on_delete=models.PROTECT, related_name="workout_plans"
+    )
+    source_plan = models.ForeignKey(
+        WorkoutPlan, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    name = models.CharField(max_length=120)
+    goal = models.CharField(max_length=120, blank=True)
+    notes = models.TextField(blank=True)
+    items = models.JSONField(default=list)  # snapshot of the exercises
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    start_date = models.DateField()
+    assigned_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-assigned_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["member"],
+                condition=Q(is_active=True),
+                name="one_active_workout_plan_per_member",
+            ),
+        ]
+        indexes = [models.Index(fields=["gym", "member", "is_active"])]
+
+==================== backend\notifications\models.py ====================
+
+from django.conf import settings
+from django.db import models
+
+from gyms.tenancy import TenantOwnedModel
+
+
+class Notification(TenantOwnedModel):
+    """A message for the gym owner, e.g. 'receptionist changed a plan'."""
+
+    kind = models.CharField(max_length=30)
+    message = models.CharField(max_length=300)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["gym", "is_read"])]
+
+    def __str__(self):
+        return self.message

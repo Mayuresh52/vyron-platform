@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Django
+.env
+db.sqlite3
+staticfiles/
+media/
+
+# Node
+node_modules/
+dist/
+
+# Editor / OS
+.vscode/
+.DS_Store
+Thumbs.dbapply_dashboard_dues.py
+apply_dues_perm.py
+project-files.txt
+project-structure.txt
+backups/
+.env.prod
