@@ -9,9 +9,47 @@
 - [x] Phase 1 (Track A): Live Gym Pilot Hardening
 
 ## Active / Upcoming
-- [x] **M2.1.2:** Backfill data migration & auto-provisioning on registration (In Progress)
-- [ ] **M2.1.3:** Organization & Location CRUD APIs + tests
+- [x] **M2.1.3:** Organization & Location CRUD APIs + tests (Completed)
 - [ ] **M2.2:** Multi-Organization User Identity (`OrganizationMember`)
+
+## M2.1.3 Implementation Details
+
+### Files Created
+- `backend/organizations/serializers.py` - Organization and Location serializers with validation
+- `backend/organizations/views.py` - Organization APIView and Location ViewSet
+- `backend/organizations/urls.py` - URL routing for `/api/organizations/current/` and `/api/organizations/locations/`
+- `backend/organizations/tests_api.py` - API tests for CRUD operations
+
+### Files Modified
+- `backend/config/urls.py` - Added `path("api/", include("organizations.urls"))`
+
+### API Endpoints Implemented
+
+#### Organization API (`/api/organizations/current/`)
+- `GET` - Retrieve current user's organization details
+- `PATCH` - Update organization (owner only)
+- Returns full organization data with nested locations
+
+#### Location API (`/api/organizations/locations/`)
+- `GET` (list) - List all locations in user's organization
+- `GET` (retrieve) - Get specific location details
+- `POST` - Create new location (owner only)
+- `PATCH` - Update location (owner only)
+- `PUT` - Full update location (owner only)
+- `DELETE` - Soft delete (deactivates with `is_active=False`)
+
+### Security Features Implemented
+
+1. **HasOrganizationAccess Permission** - Extends `HasGymAccess` and requires `gym.organization` to exist
+2. **Role-Based Access Control**:
+   - Owner: Full CRUD access
+   - Receptionist: Read-only access to locations
+   - Trainer: Read-only access to locations
+3. **Primary Location Protection**:
+   - Cannot deactivate primary location without an alternative primary
+   - Setting `is_primary=True` on a new location automatically unsets `is_primary=False` on others
+   - DB constraint `one_primary_location_per_org` prevents duplicates
+4. **Cross-Tenant Isolation**: Returns 404 when accessing another organization's data
 
 ## M2.1.1 Implementation Details
 
