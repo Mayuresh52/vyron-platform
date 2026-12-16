@@ -9,8 +9,9 @@
 - [x] Phase 1 (Track A): Live Gym Pilot Hardening
 
 ## Active / Upcoming
-- [x] **M2.1.3:** Organization & Location CRUD APIs + tests (Completed)
-- [ ] **M2.2:** Multi-Organization User Identity (`OrganizationMember`)
+- [x] **M2.2.1:** OrganizationMember Multi-Org Identity Model & Backfill (Completed)
+- [x] **M2.2.2:** Active Organization Context Switcher & Multi-Org Access (Completed)
+- [ ] **M2.3:** Consumer Platform - Discovery & Search APIs
 
 ## M2.1.3 Implementation Details
 
@@ -109,3 +110,101 @@ When a new gym registers via `POST /api/auth/register-gym/`:
 2. Creates `Organization` with `org_type="gym"`, linked to the user as owner
 3. Creates primary `Location` named "Main Branch" with gym's address info
 4. Links `gym.organization = org`
+
+## M2.2.1 Implementation Details — OrganizationMember Model & Backfill
+
+### Files Created
+- `backend/organizations/models.py` - Added `OrganizationMember` model with role-based membership
+- `backend/organizations/admin.py` - Registered `OrganizationMember` in Django admin
+- `backend/organizations/migrations/0002_organizationmember.py` - Schema migration for OrganizationMember
+- `backend/gyms/migrations/0014_backfill_organization_members.py` - Data migration to backfill from GymMembership
+- `backend/organizations/tests_memberships.py` - Comprehensive tests for OrganizationMember
+
+### Files Modified
+- `backend/gyms/serializers.py` - Added `OrganizationMember` creation in `GymRegistrationSerializer.create()`
+
+### OrganizationMember Model
+| Field | Type | Description |
+|-------|------|-------------|
+| `organization` | FK to Organization | The organization this membership belongs to |
+| `user` | FK to User | The user who is a member |
+| `role` | CharField (TextChoices) | owner, admin, receptionist, trainer, coach, member, consumer |
+| `default_location` | FK to Location (nullable) | User's default location |
+| `is_active` | BooleanField (default=True) | Whether membership is active |
+| `joined_at` | DateTimeField (auto_now_add) | When membership was created |
+| `updated_at` | DateTimeField (auto_now) | Last update timestamp |
+
+### Constraints & Indexes
+1. **unique_user_per_organization** - UniqueConstraint on (`organization`, `user`)
+2. **Index on (user, is_active)** - For fast user lookups
+3. **Index on (organization, role, is_active)** - For role-based queries
+
+### Backfill Migration Logic
+The `create_organization_members()` function:
+- Iterates over all active `GymMembership` records where `gym.organization` exists
+- Maps GymMembership roles to OrganizationMember roles
+- Creates `OrganizationMember` records with `default_location` set to the org's primary location
+- Idempotent - skips existing memberships
+
+### Integration with Registration
+When a new user registers a gym via `POST /api/auth/register-gym/`:
+1. Creates User and Gym as before
+2. Creates Organization and primary Location (M2.1.3)
+3. **NEW**: Creates `OrganizationMember` with role="owner" and `default_location` set to primary branch
+4. Links `gym.organization` to the new Organization
+
+## M2.2.2 Implementation Details — Active Organization Context Switcher
+
+### Files Created
+- `backend/organizations/tenancy.py` - Context resolution & permission class (`resolve_active_organization`, `HasOrganizationAccess`)
+- `backend/organizations/tests_context.py` - Tests for context switching and multi-org access
+
+### Files Modified
+- `backend/organizations/views.py` - Added `MyOrganizationsView` and updated permission classes
+- `backend/organizations/serializers.py` - Added `OrganizationMemberSerializer`
+- `backend/organizations/urls.py` - Added `/api/organizations/mine/` endpoint
+
+### Context Resolution (`resolve_active_organization`)
+Priority order for resolving organization:
+1. **X-Organization-ID header** - Validates `OrganizationMember` exists and is active; raises 403 if unauthorized
+2. **Gym OS fallback** - If `HasGymAccess` already set `request.gym`, uses `request.gym.organization`
+3. **First active OrganizationMember** - Falls back to user's first active membership (ordered by `joined_at`)
+
+### New API Endpoints
+| Method | Endpoint | Permission | Description |
+|--------|----------|------------|-------------|
+| GET | `/api/organizations/mine/` | Any active member | List all user's organizations with roles |
+| GET | `/api/organizations/current/` | Owner/Admin | Get current organization (uses context) |
+| GET | `/api/organizations/locations/` | Member+ | List locations (uses context) |
+
+### Header-Based Switching
+- **X-Organization-ID** - Integer organization ID; validates membership, returns 403 if user not member
+- **Backward Compatible** - Omitted header falls back to Gym OS `request.gym.organization` or first active membership
+- **Security** - Never falls back to another org if invalid header provided; always 403
+
+### Tests (`tests_context.py`)
+1. `test_returns_all_organizations_for_user` - Multi-org user gets both orgs with roles
+2. `test_switch_to_org_a` / `test_switch_to_org_b` - Header switching works
+3. `test_switch_to_unauthorized_org_returns_403` - Unauthorized org returns 403
+4. `test_omit_header_preserves_backward_compat` - No header works for single-gym users
+5. `test_locations_switch_with_org_header` - Location endpoint also switches context
+6. `test_non_numeric_header_returns_403` - Invalid header format handled
+
+### M2.2.2 Bugfixes — 403 Forbidden Issues Fixed
+
+**Problem:** 9 tests failing with `403 Forbidden` due to:
+1. **No GymMembership fallback** - Legacy test fixtures with only `Gym` + `GymMembership` + `Organization` (no `OrganizationMember` rows) were rejected
+2. **Restricted `read_roles`** - `OrganizationView` only allowed `OWNER`/`ADMIN` on `GET`, blocking `trainer`/`receptionist` users who switched orgs via `X-Organization-ID`
+
+**Fixes Applied:**
+
+1. **`HasOrganizationAccess` GymMembership Fallback** (`backend/organizations/tenancy.py`):
+   - When no `OrganizationMember` exists for the resolved organization, checks for active `GymMembership` on a `Gym` linked to that organization
+   - Maps `GymMembership.Role` to `OrganizationMember.Role` using `GYM_TO_ORG_ROLE_MAP`
+   - Creates a mock `org_membership` object with effective role for permission checks
+   - Preserves backward compatibility for existing Gym OS users
+
+2. **Expanded `read_roles` on `OrganizationView`** (`backend/organizations/views.py`):
+   - Changed `read_roles` from `(Role.OWNER, OrganizationMember.Role.ADMIN)` to include `RECEPTIONIST`, `TRAINER`, `COACH`, `MEMBER`
+   - This allows users with `trainer`/`receptionist` roles (from `X-Organization-ID` switch) to `GET /api/organizations/current/`
+   - `write_roles` remains `(Role.OWNER, OrganizationMember.Role.ADMIN)` for `PATCH` protection

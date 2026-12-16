@@ -2,7 +2,7 @@
 
 from rest_framework import serializers
 
-from .models import Location, Organization
+from .models import Location, Organization, OrganizationMember
 
 
 class LocationSerializer(serializers.ModelSerializer):
@@ -132,3 +132,26 @@ class OrganizationSerializer(serializers.ModelSerializer):
             "id", "slug", "org_type", "owner",
             "is_verified", "is_active", "created_at", "updated_at",
         ]
+
+
+class OrganizationMemberSerializer(serializers.ModelSerializer):
+    """Serializer for OrganizationMember model."""
+
+    organization = OrganizationSerializer(read_only=True)
+    default_location = serializers.SerializerMethodField()
+
+    class Meta:
+        model = OrganizationMember
+        fields = [
+            "id", "organization", "role", "default_location",
+            "is_active", "joined_at",
+        ]
+        read_only_fields = ["id", "role", "is_active", "joined_at"]
+
+    def get_default_location(self, obj):
+        if obj.default_location:
+            return {
+                "id": obj.default_location.id,
+                "name": obj.default_location.name,
+            }
+        return None

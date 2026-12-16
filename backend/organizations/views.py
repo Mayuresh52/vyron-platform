@@ -4,52 +4,35 @@ from django.db import IntegrityError
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import BasePermission, SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from gyms.models import GymMembership
-from gyms.tenancy import HasGymAccess
-from .models import Location, Organization
-from .serializers import LocationSerializer, OrganizationSerializer
+from .models import Location, Organization, OrganizationMember
+from .serializers import LocationSerializer, OrganizationSerializer, OrganizationMemberSerializer
+from .tenancy import HasOrganizationAccess
 
 
 Role = GymMembership.Role
 
 
-class HasOrganizationAccess(HasGymAccess):
-    """Permission for organization-level access.
-
-    Checks that the user has access to an organization through their gym membership.
-    Extends HasGymAccess but requires gym.organization to exist.
-    """
-
-    message = "You do not have access to this organization."
-
-    def has_permission(self, request, view):
-        # First check basic gym access
-        if not super().has_permission(request, view):
-            return False
-
-        # Check if gym has an organization
-        if not request.gym.organization:
-            return False
-
-        request.organization = request.gym.organization
-        return True
-
-
 class OrganizationView(APIView):
     """View for retrieving and updating the current user's organization.
 
-    Only exposes the organization that the user owns through their gym.
     GET /api/organizations/current/ - Retrieve organization details
     PATCH /api/organizations/current/ - Update organization details
     """
 
     permission_classes = [HasOrganizationAccess]
-    read_roles = (Role.OWNER,)
-    write_roles = (Role.OWNER,)
+    read_roles = (
+        Role.OWNER,
+        OrganizationMember.Role.ADMIN,
+        Role.RECEPTIONIST,
+        Role.TRAINER,
+        OrganizationMember.Role.COACH,
+        OrganizationMember.Role.MEMBER,
+    )
+    write_roles = (Role.OWNER, OrganizationMember.Role.ADMIN)
 
     def get(self, request):
         """Retrieve current organization details."""
@@ -68,14 +51,38 @@ class OrganizationView(APIView):
         return Response(serializer.data)
 
 
+class MyOrganizationsView(APIView):
+    """View for listing all organizations the user has access to.
+
+    GET /api/organizations/mine/ - List all active organizations for the user
+    """
+
+    permission_classes = [HasOrganizationAccess]
+    read_roles = (Role.OWNER, OrganizationMember.Role.ADMIN, Role.RECEPTIONIST, Role.TRAINER, OrganizationMember.Role.COACH, OrganizationMember.Role.MEMBER, OrganizationMember.Role.CONSUMER)
+    write_roles = None
+
+    def get(self, request):
+        """List all organizations the user is a member of."""
+        memberships = OrganizationMember.objects.select_related(
+            "organization", "default_location"
+        ).filter(
+            user=request.user,
+            is_active=True,
+            organization__is_active=True
+        ).order_by("-joined_at")
+
+        serializer = OrganizationMemberSerializer(memberships, many=True)
+        return Response(serializer.data)
+
+
 class LocationViewSet(viewsets.ModelViewSet):
     """ViewSet for managing locations within the current organization."""
 
     queryset = Location.objects.all()
     serializer_class = LocationSerializer
     permission_classes = [HasOrganizationAccess]
-    read_roles = (Role.OWNER, Role.RECEPTIONIST, Role.TRAINER)
-    write_roles = (Role.OWNER,)
+    read_roles = (Role.OWNER, OrganizationMember.Role.ADMIN, Role.RECEPTIONIST, Role.TRAINER, OrganizationMember.Role.COACH)
+    write_roles = (Role.OWNER, OrganizationMember.Role.ADMIN)
 
     def get_queryset(self):
         """Filter locations to only those in the user's organization."""
