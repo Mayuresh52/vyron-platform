@@ -2,6 +2,7 @@
 
 from rest_framework import serializers
 
+from sports.serializers import SportSerializer
 from .models import Location, Organization, OrganizationMember
 
 
@@ -119,6 +120,7 @@ class OrganizationSerializer(serializers.ModelSerializer):
     """Serializer for Organization model."""
 
     locations = LocationSerializer(many=True, read_only=True)
+    sports = serializers.SerializerMethodField()
 
     class Meta:
         model = Organization
@@ -127,10 +129,28 @@ class OrganizationSerializer(serializers.ModelSerializer):
             "description", "contact_email", "contact_phone",
             "is_verified", "is_active", "created_at", "updated_at",
             "locations",
+            "sports",
         ]
         read_only_fields = [
             "id", "slug", "org_type", "owner",
             "is_verified", "is_active", "created_at", "updated_at",
+        ]
+
+    def get_sports(self, obj):
+        """Return organization's tagged sports."""
+        org_sports = obj.org_sports.select_related("sport").order_by(
+            "-is_primary", "sport__display_order", "sport__name"
+        )
+        return [
+            {
+                "id": os.sport.id,
+                "name": os.sport.name,
+                "slug": os.sport.slug,
+                "category": os.sport.category,
+                "icon": os.sport.icon,
+                "is_primary": os.is_primary,
+            }
+            for os in org_sports
         ]
 
 
