@@ -55,7 +55,7 @@ VYRON ("Own Your Performance") is a unified sports and fitness ecosystem connect
 - Creates/updates `OrganizationMember` with role `"member"` (never downgrades existing higher roles: owner, admin, trainer, receptionist, coach).
 - Links `Member.user` to authenticated `User` (enforced by unique constraint: one active member per user per gym).
 
-**M3.2 (In Progress / Implemented): Batch, Class & Slot Scheduling**
+**M3.2 (Done): Batch, Class & Slot Scheduling** — verified with `scheduling.tests` + Vite build.
 - `scheduling` app with `SessionSlot` model.
 - **`/api/scheduling/slots/`** — CRUD for Gym owner/staff scoped strictly to their own `Gym` (cross-tenant isolation: Gym A cannot list/edit/delete Gym B's slots).
 - Validation rejects `end_time <= start_time` and `capacity < 1`.
@@ -63,9 +63,14 @@ VYRON ("Own Your Performance") is a unified sports and fitness ecosystem connect
 - `FacilityScheduleSection` component in `/portal` for slot grid display.
 - `ScheduleSettings` owner page to toggle public visibility and manage slot settings.
 
-**M3.3 (Next): `/portal` Reservations & Waitlists**
-- My Bookings tab with upcoming/past reservations.
-- Waitlist join/leave with position tracking and auto-promotion notifications.
+**M3.3 (Implemented / In Progress): Portal Slot Reservations & Waitlists**
+- `SlotBooking` model with `CONFIRMED`/`WAITLISTED`/`CANCELLED` statuses.
+- **`/api/scheduling/slots/<id>/book/`** — book a slot (CONFIRMED if spots available, WAITLISTED if full); auto-attaches `Member` profile if user has one at that gym.
+- **`/api/scheduling/bookings/<id>/cancel/`** — cancel a booking; promotes oldest waitlisted user to CONFIRMED when waitlist exists (keeps `booked_count == capacity`); decrements `booked_count` when no waitlist.
+- **`/api/scheduling/my-bookings/`** — returns only the authenticated user's bookings.
+- Validation rejects booking/cancelling past slots (returns 400).
+- Duplicate active booking by same user on same slot returns 409 Conflict.
+- Booking a full slot places user on WAITLISTED without exceeding capacity.
 
 **M3.4 (Next): Unified QR Pass Wallet, Assigned Workouts & GST Receipts**
 - Wallet screen showing all QR passes across gyms.

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Calendar, Clock, Target, User } from "lucide-react";
+import { Calendar, Clock, Target, User, LogIn, Loader2 } from "lucide-react";
 import { api } from "../api";
 
 function formatDateDisplay(dateStr) {
@@ -35,6 +35,7 @@ export default function FacilityScheduleSection({ slug }) {
   const [schedule, setSchedule] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [bookedSlots, setBookedSlots] = useState({}); // slotId -> status ("booked" | "waitlisted")
 
   useEffect(() => {
     if (!slug) return;
@@ -42,11 +43,10 @@ export default function FacilityScheduleSection({ slug }) {
     setLoading(true);
     setError(null);
 
-    api
-      .get(`/api/discover/${slug}/schedule/`)
-      .then((res) => {
+    api(`/api/discover/${slug}/schedule/`)
+      .then((data) => {
         if (!active) return;
-        const list = Array.isArray(res.data) ? res.data : res.data?.results || [];
+        const list = Array.isArray(data) ? data : data?.results || [];
         setSchedule(list);
       })
       .catch(() => {
@@ -70,6 +70,26 @@ export default function FacilityScheduleSection({ slug }) {
       return acc;
     }, {});
   }, [schedule]);
+
+  const handleBook = async (slotId, spotsLeft) => {
+    try {
+      const data = await api(`/api/scheduling/slots/${slotId}/book/`, {
+        method: "POST",
+        body: {},
+      });
+      setBookedSlots((prev) => ({ ...prev, [slotId]: data.status || "booked" }));
+      // Refetch schedule to update spots_left
+      api(`/api/discover/${slug}/schedule/`).then((data) => {
+        const list = Array.isArray(data) ? data : data?.results || [];
+        setSchedule(list);
+      });
+    } catch (err) {
+      if (err.status === 401) {
+        throw err; // re-throw so caller can show LogIn prompt
+      }
+      setError(err.data?.detail || err.data?.message || "Failed to book spot.");
+    }
+  };
 
   if (loading) {
     return (
@@ -125,6 +145,8 @@ export default function FacilityScheduleSection({ slug }) {
                       : `₹${numericPrice.toLocaleString("en-IN")}`;
                   const badgeLabel =
                     item.sport_name || SLOT_TYPE_LABELS[item.slot_type] || "Session";
+                  const alreadyBooked = !!bookedSlots[item.id];
+                  const actionDisabled = spotsLeft <= 0 && alreadyBooked;
 
                   return (
                     <div
@@ -159,6 +181,50 @@ export default function FacilityScheduleSection({ slug }) {
                               <span>{item.coach_name}</span>
                             </div>
                           )}
+                        </div>
+
+                        {/* Book / Waitlist Actions */}
+                        <div className="mt-4">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleBook(item.id, spotsLeft).catch(() => {
+                                // 401 handling will be done by parent showing LogIn prompt
+                              });
+                            }}
+                            disabled={actionDisabled}
+                            className={`w-full py-2 rounded-lg font-medium text-sm transition ${
+                              actionDisabled
+                                ? "bg-slate-700 text-slate-500 cursor-not-allowed"
+                                : alreadyBooked
+                                  ? "bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+                                  : spotsLeft <= 0
+                                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/50 hover:bg-amber-500/40"
+                                    : "bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+                            }`}
+                          >
+                            {alreadyBooked ? (
+                              <span className="flex items-center justify-center gap-2">
+                                <span className="text-[10px]">Booked</span>
+                              </span>
+                            ) : spotsLeft <= 0 ? (
+                              <span className="flex items-center justify-center gap-2">
+                                <LogIn className="h-3.5 w-3.5" />
+                                <span className="text-[10px]">Join Waitlist</span>
+                              </span>
+                            ) : (
+                              <span className="flex items-center justify-center gap-2">
+                                <LogIn className="h-3 w-3" />
+                                <span className="text-[10px]">Book Spot</span>
+                              </span>
+                            )}
+                          </button>
+                          <p className="mt-2 text-[10px] text-slate-500">
+                            {spotsLeft <= 0 && !alreadyBooked
+                              ? "Sign in to join the waitlist."
+                              : "Sign in to reserve your spot."}
+                          </p>
                         </div>
                       </div>
 

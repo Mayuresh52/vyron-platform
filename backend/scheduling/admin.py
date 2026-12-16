@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import SessionSlot
+from .models import SessionSlot, SlotBooking
 
 
 @admin.register(SessionSlot)
@@ -28,4 +28,24 @@ class SessionSlotAdmin(admin.ModelAdmin):
         ("Timing", {"fields": ("start_time", "end_time", "capacity", "booked_count")}),
         ("Pricing", {"fields": ("price", "is_active")}),
         ("Meta", {"fields": ("created_at",)}),
+    )
+
+
+@admin.register(SlotBooking)
+class SlotBookingAdmin(admin.ModelAdmin):
+    list_display = (
+        "user",
+        "slot",
+        "status",
+        "booked_at",
+        "cancelled_at",
+    )
+    list_filter = ("status", "slot", "user")
+    search_fields = ("user__email", "slot__title", "slot__gym__name")
+    date_hierarchy = "booked_at"
+    raw_id_fields = ("user", "slot")
+
+    fieldsets = (
+        (None, {"fields": ("user", "slot", "member", "status")}),
+        ("Timing", {"fields": ("booked_at", "cancelled_at")}),
     )

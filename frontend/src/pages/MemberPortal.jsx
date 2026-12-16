@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { formatDate } from "../format";
 import ClaimMembershipModal from "../components/ClaimMembershipModal";
+import MyBookingsCard from "../components/MyBookingsCard";
 import { useAuth } from "../AuthContext";
 import {
   ArrowRight,
@@ -357,6 +358,9 @@ export default function MemberPortal() {
             </div>
           )}
         </section>
+
+        {/* My Bookings Section */}
+        <MyBookingsCard />
 
         {/* Footer Hint */}
         <div className="mt-8 rounded-xl border border-slate-800/60 bg-slate-900/40 p-5">

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -60,3 +61,56 @@ class SessionSlot(models.Model):
 
     def __str__(self):
         return f"{self.title} ({self.gym.name}) - {self.start_time}"
+
+
+class SlotBooking(models.Model):
+    """A reservation of a SessionSlot by a user (via Member profile)."""
+
+    class Status(models.TextChoices):
+        CONFIRMED = "CONFIRMED", "Confirmed"
+        WAITLISTED = "WAITLISTED", "Waitlisted"
+        CANCELLED = "CANCELLED", "Cancelled"
+        ATTENDED = "ATTENDED", "Attended"
+
+    slot = models.ForeignKey(
+        "scheduling.SessionSlot",
+        on_delete=models.CASCADE,
+        related_name="bookings",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="slot_bookings",
+    )
+    member = models.ForeignKey(
+        "members.Member",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="slot_bookings",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default="CONFIRMED",
+        db_index=True,
+    )
+    booked_at = models.DateTimeField(auto_now_add=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["booked_at"]
+        indexes = [
+            models.Index(fields=["user", "status"], name="sched_book_user_status_idx"),
+            models.Index(fields=["slot", "status", "booked_at"], name="sched_book_slot_stat_dt_idx"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["slot", "user"],
+                condition=models.Q(status__in=["CONFIRMED", "WAITLISTED"]),
+                name="unique_active_booking_per_slot_user",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user.email} - {self.slot.title} ({self.status})"
