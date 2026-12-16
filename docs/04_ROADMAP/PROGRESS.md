@@ -269,3 +269,70 @@ Returns all active Member profiles linked to authenticated user across all gyms 
 11. `test_my_profiles_excludes_other_users_members` - Only returns user's own members
 11. `test_walk_in_member_works` - Walk-in members (user=None) work normally
 12. `test_walk_in_member_checkin_works` - QR/RFID check-in still works for walk-ins
+
+### M2.2.4 Implementation Details — OrganizationSwitcher UI & X-Organization-ID Headers
+
+### Files Created
+- `frontend/src/components/OrganizationSwitcher.jsx` - Dark-themed dropdown with role badges, auto-hides for single-org users
+
+### Files Modified
+- `frontend/src/api.js` - Added `getActiveOrganizationId()`, `setActiveOrganizationId()`, `fetchMyOrganizations()`, auto-attaches `X-Organization-ID` header on authenticated requests, clears on 403 invalid-org
+- `frontend/src/components/TopBar.jsx` - Integrated `OrganizationSwitcher` in navbar
+
+### Behavior
+- **Multi-org users (2+ orgs):** Dropdown shows active org name + role badge (`Owner`, `Admin`, `Trainer`, `Member`, etc.), allows switching, updates `localStorage`, reloads page to refresh org-scoped state
+- **Single-org users:** Dropdown completely hidden (zero extra clicks), existing navbar unchanged
+- **Header:** `X-Organization-ID` automatically sent on all authenticated API calls when `activeOrganizationId` is set
+- **Error handling:** On 403 with "invalid-org" detail, `activeOrganizationId` cleared from localStorage
+
+### M3.1.1 Implementation Details — Sport Catalog & OrganizationSport Tagging
+
+### Files Created
+- `backend/sports/__init__.py` - App package
+- `backend/sports/apps.py` - Django app config
+- `backend/sports/models.py` - `Sport` and `OrganizationSport` models
+- `backend/sports/admin.py` - Django admin registration
+- `backend/sports/serializers.py` - `SportSerializer`, `OrganizationSportSerializer`
+- `backend/sports/views.py` - `SportViewSet` (public read-only), `OrganizationSportViewSet` (org admin CRUD)
+- `backend/sports/tenancy.py` - `HasOrganizationAccess` permission with URL kwargs, header, and fallback resolution
+- `backend/sports/urls.py` - Routes for `/api/sports/` and `/api/organizations/<org_id>/sports/`
+- `backend/sports/migrations/0001_initial.py` - Schema migration
+- `backend/sports/migrations/0002_seed_default_sports.py` - Data migration seeding 8 VYRON sports
+- `backend/sports/tests.py` - 17 tests (catalog, org assignment, permissions, duplicates, serializer)
+
+### Files Modified
+- `backend/config/settings.py` - Added `"sports"` to `INSTALLED_APPS`
+- `backend/config/urls.py` - Added `path("api/", include("sports.urls"))`
+- `backend/organizations/serializers.py` - Added `sports` SerializerMethodField to `OrganizationSerializer`
+
+### Models
+| Model | Key Fields |
+|-------|------------|
+| `Sport` | `name`, `slug` (unique), `category` (7 choices), `icon` (Lucide key), `is_active`, `display_order` |
+| `OrganizationSport` | `organization` FK, `sport` FK (PROTECT), `is_primary`, `notes`, `UniqueConstraint(org, sport)` |
+
+### API Endpoints
+
+| Method | Endpoint | Permission | Description |
+|--------|----------|------------|-------------|
+| GET | `/api/sports/` | AllowAny | Public catalog, ordered by display_order, name |
+| GET | `/api/organizations/<org_id>/sports/` | Org member+ | List org's tagged sports |
+| POST | `/api/organizations/<org_id>/sports/` | Owner/Admin | Attach sport to org |
+| DELETE | `/api/organizations/<org_id>/sports/<id>/` | Owner/Admin | Detach sport from org |
+
+### Seeded Sports (Migration 0002)
+1. **Gym & Strength** (`strength_fitness`, `dumbbell`, order 10)
+2. **CrossFit & Functional** (`strength_fitness`, `dumbbell`, order 20)
+3. **MMA & Boxing** (`combat_mma`, `boxing-glove`, order 30)
+4. **Yoga & Mobility** (`mind_body`, `leaf`, order 40)
+5. **Swimming** (`aquatics`, `droplet`, order 50)
+6. **Badminton** (`court_racquet`, `tennis`, order 60)
+7. **Turf & Cricket** (`turf_field`, `soccer`, order 70)
+8. **Cardio & Cycling** (`strength_fitness`, `bike`, order 80)
+
+### Tests (`tests.py` — 17 passing)
+- **SportModelTest**: creation, unique slug, ordering
+- **OrganizationSportModelTest**: creation, unique per org, same sport different orgs allowed
+- **SportCatalogAPITest**: unauthenticated list, ordering
+- **OrganizationSportAPITest**: owner/admin assign, member read-only, other-org 403, duplicate 400, owner remove, member read, unauthenticated 403
+- **OrganizationSerializerTest**: sports included in serializer, primary first

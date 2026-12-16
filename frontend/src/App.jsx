@@ -1,4 +1,5 @@
 import Workouts from "./pages/Workouts";
+import Explore from "./pages/Explore";
 import AcceptInvitation from "./pages/AcceptInvitation";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./AuthContext";
@@ -86,6 +87,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/feedback" element={<FeedbackPage />} />
+      <Route path="/explore" element={<Explore />} />      
       <Route path="/register" element={<Register />} />
       <Route path="/receipt/:token" element={<Receipt />} />
       <Route path="/m/:token" element={<MemberPass />} />
