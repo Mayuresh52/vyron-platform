@@ -1,9 +1,9 @@
-"""Serializers for Organization and Location models."""
+"""Serializers for Organization, Location, and OrganizationProfile models."""
 
 from rest_framework import serializers
 
 from sports.serializers import SportSerializer
-from .models import Location, Organization, OrganizationMember
+from .models import Location, Organization, OrganizationMember, OrganizationProfile
 
 
 class LocationSerializer(serializers.ModelSerializer):
@@ -23,30 +23,24 @@ class LocationSerializer(serializers.ModelSerializer):
         instance = self.instance
         is_primary = attrs.get("is_primary", False)
 
-        # Get organization from request.gym (set by HasGymAccess permission)
         request = self.context.get("request")
         org = getattr(request, "gym", None)
         if org:
             org = org.organization
 
-        # If trying to set this as primary
         if is_primary and org:
-            # Check if there's already a primary location
             existing_primary = Location.objects.filter(
                 organization=org,
                 is_primary=True
             ).exclude(pk=instance.pk if instance else None)
 
             if existing_primary.exists():
-                # Unset the other primary location atomically
                 Location.objects.filter(
                     organization=org,
                     is_primary=True
                 ).exclude(pk=instance.pk if instance else None).update(is_primary=False)
 
-        # If trying to unset the primary flag on the current primary location
         if instance and instance.is_primary and not is_primary:
-            # Check if there are other locations in the organization
             org = instance.organization
             other_locations = Location.objects.filter(
                 organization=org,
@@ -62,14 +56,11 @@ class LocationSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
-        """Create location - organization is already set by perform_create in view."""
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
-        """Update location, handling primary location logic."""
         is_primary = validated_data.get("is_primary", instance.is_primary)
 
-        # If setting this as primary, unset others first
         if is_primary and not instance.is_primary:
             org = instance.organization
             Location.objects.filter(
@@ -77,7 +68,6 @@ class LocationSerializer(serializers.ModelSerializer):
                 is_primary=True
             ).update(is_primary=False)
 
-        # If unsetting primary on the only primary
         if not is_primary and instance.is_primary:
             org = instance.organization
             other_locations = Location.objects.filter(
@@ -94,26 +84,67 @@ class LocationSerializer(serializers.ModelSerializer):
         return super().update(instance, validated_data)
 
     def perform_destroy(self, instance):
-        """Soft delete (deactivate) a location, preventing deletion of primary."""
-        if instance.is_primary:
-            # Check if there's another primary or at least one other location
-            primary_exists = Location.objects.filter(
-                organization=instance.organization,
-                is_primary=True,
-                is_active=True
-            ).exclude(pk=instance.pk).exists()
-
-            other_location_exists = Location.objects.filter(
-                organization=instance.organization,
-                is_active=True
-            ).exclude(pk=instance.pk).exists()
-
-            if not primary_exists and not other_location_exists:
-                # This is the only location - deactivate but allow
-                pass
-
         instance.is_active = False
         instance.save()
+
+
+class OrganizationProfileSerializer(serializers.ModelSerializer):
+    """Serializer for managing and reading an Organization's public profile."""
+
+    organization_id = serializers.IntegerField(source="organization.id", read_only=True)
+    organization_name = serializers.CharField(source="organization.name", read_only=True)
+    organization_slug = serializers.CharField(source="organization.slug", read_only=True)
+
+    class Meta:
+        model = OrganizationProfile
+        fields = [
+            "id",
+            "organization_id",
+            "organization_name",
+            "organization_slug",
+            "tagline",
+            "bio",
+            "logo_url",
+            "cover_image_url",
+            "gallery_urls",
+            "amenities",
+            "operating_hours",
+            "whatsapp_number",
+            "instagram_handle",
+            "website_url",
+            "starting_price_inr",
+            "is_public",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "organization_id", "organization_name", "organization_slug", "updated_at"]
+
+    def validate_amenities(self, value):
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise serializers.ValidationError("Amenities must be a list of strings.")
+        # Normalize & deduplicate preserving order
+        seen = set()
+        cleaned = []
+        for item in value:
+            norm = item.strip()
+            if norm and norm.lower() not in seen:
+                seen.add(norm.lower())
+                cleaned.append(norm)
+        return cleaned
+
+    def validate_gallery_urls(self, value):
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise serializers.ValidationError("Gallery URLs must be a list of strings.")
+        if len(value) > 12:
+            raise serializers.ValidationError("Maximum 12 gallery images allowed.")
+        return [u.strip() for u in value if u.strip()]
+
+    def validate_operating_hours(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Operating hours must be a JSON object.")
+        return value
+
+    def validate_instagram_handle(self, value):
+        return value.strip().lstrip("@")
 
 
 class OrganizationSerializer(serializers.ModelSerializer):
@@ -121,6 +152,7 @@ class OrganizationSerializer(serializers.ModelSerializer):
 
     locations = LocationSerializer(many=True, read_only=True)
     sports = serializers.SerializerMethodField()
+    profile = serializers.SerializerMethodField()
 
     class Meta:
         model = Organization
@@ -130,6 +162,7 @@ class OrganizationSerializer(serializers.ModelSerializer):
             "is_verified", "is_active", "created_at", "updated_at",
             "locations",
             "sports",
+            "profile",
         ]
         read_only_fields = [
             "id", "slug", "org_type", "owner",
@@ -152,6 +185,26 @@ class OrganizationSerializer(serializers.ModelSerializer):
             }
             for os in org_sports
         ]
+
+    def get_profile(self, obj):
+        """Return public profile summary if created, else sensible defaults."""
+        profile = getattr(obj, "profile", None)
+        if profile is None:
+            return {
+                "tagline": "",
+                "bio": obj.description or "",
+                "logo_url": "",
+                "cover_image_url": "",
+                "gallery_urls": [],
+                "amenities": [],
+                "operating_hours": {},
+                "whatsapp_number": obj.contact_phone or "",
+                "instagram_handle": "",
+                "website_url": "",
+                "starting_price_inr": None,
+                "is_public": False,
+            }
+        return OrganizationProfileSerializer(profile).data
 
 
 class OrganizationMemberSerializer(serializers.ModelSerializer):

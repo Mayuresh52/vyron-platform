@@ -1,48 +1,40 @@
 # Current Active Task
 
-- **TASK ID:** M2.1.2
-- **PHASE:** Phase 2: Core Domain Expansion
+- **TASK ID:** M3.1.2
+- **PHASE:** Phase 3: Consumer Platform - Discovery & Search
 - **ASSIGNED ROLES:** Backend Engineer & System Architect
 - **STATUS:** In Progress
 
 ## Objective
-Create a data migration (Backfill) that links existing Gym records to newly created Organizations and primary Locations.
+Build `OrganizationProfile` public listing, amenities, operating hours, and profile management API for consumer-facing discovery.
 
 ## Background
-Chunk M2.1.1 (Organization & Location models) has been completed. The schema now supports:
-- Organizations with multiple locations
-- OneToOne link from Gym to Organization (nullable for backward compatibility)
-- Unique constraint on primary location per organization
+M3.1.1 (Sport Catalog & OrganizationSport Tagging) has been completed with:
+- `sports` Django app with `Sport` catalog and `OrganizationSport` linking
+- 8 default VYRON sports seeded via data migration
+- REST API: `GET /api/sports/`, `GET/POST/DELETE /api/organizations/<org_id>/sports/`
+- `OrganizationSerializer.sports` summary included in `/api/organizations/mine/`
+- All 17 sports tests passing
 
 ## Files Allowed to Create / Change
+- `backend/organizations/models.py` (add OrganizationProfile, Amenity, OperatingHours)
+- `backend/organizations/serializers.py` (ProfileSerializer, PublicOrganizationSerializer)
+- `backend/organizations/views.py` (PublicOrganizationViewSet, Profile management)
+- `backend/organizations/urls.py` (new routes)
 - `backend/organizations/migrations/` (new migrations)
-- `backend/gyms/migrations/` (new migrations)
-- `backend/organizations/models.py` (if needed for additional management methods)
-- `backend/gyms/serializers.py` (for registration provisioning)
 - `docs/04_ROADMAP/PROGRESS.md`
 - `docs/04_ROADMAP/CURRENT_TASK.md`
 
 ## Files Prohibited From Changing
 - `frontend/**`
-- `backend/gyms/models.py` (schema complete)
-- `backend/config/settings.py` (already configured)
-- `backend/accounts/**`, `backend/members/**`, `backend/memberships/**`, `backend/payments/**`, `backend/attendance/**`, `backend/loyalty/**`
+- `backend/gyms/**`, `backend/accounts/**`, `backend/members/**`, `backend/memberships/**`, `backend/payments/**`, `backend/attendance/**`, `backend/loyalty/**`
+- `backend/config/settings.py`
 
 ## Acceptance Criteria
-- [x] Data migration script created that:
-  - Creates an Organization for each existing Gym
-  - Creates a primary Location for each Organization
-  - Links Gym.organization to the corresponding Organization
-- [x] Migration is reversible
-- [x] All existing Gym OS functionality remains intact
-- [x] No data loss for existing Gym records
-- [x] Tests written to verify the migration
-
-## Implementation Details
-
-### Files Created
-- `backend/gyms/migrations/0013_backfill_gym_organizations.py` - Backfill migration
-- `backend/organizations/tests_backfill.py` - Tests for backfill and registration
-
-### Files Modified
-- `backend/gyms/serializers.py` - Added Organization and Location creation in GymRegistrationSerializer.create()
+- [ ] `OrganizationProfile` model with: `organization` (OneToOne), `description`, `website`, `instagram`, `photos[]`, `amenities` (M2M), `cover_image`, `verified_at`
+- [ ] `Amenity` model (platform-wide catalog) with categories
+- [ ] `OperatingHours` model (per-location, per-day with open/close times)
+- [ ] Public `GET /api/organizations/<slug>/` — anonymous read, org-scoped tenant isolation
+- [ ] Authenticated `GET/PATCH /api/organizations/current/profile/` — owner/admin manage profile
+- [ ] Seed migration for default amenities
+- [ ] Tests: public read, owner write, tenant isolation, amenity CRUD

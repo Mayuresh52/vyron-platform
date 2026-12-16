@@ -7,11 +7,16 @@
 - [x] Verified Gym OS Baseline (`vyron-gym-saas`)
 - [x] Phase 0: Full codebase audit & VYRON Blueprint v1.0 documentation
 - [x] Phase 1 (Track A): Live Gym Pilot Hardening
+- [x] **M2.2.1:** OrganizationMember Multi-Org Identity Model & Backfill
+- [x] **M2.2.2:** Active Organization Context Switcher & Multi-Org Access
+- [x] **M2.2.3:** Member-User Link & Self-Service Claim (13/13 tests passing)
+- [x] **M2.2.4:** OrganizationSwitcher UI & X-Organization-ID Headers (Phase 2 complete)
+- [x] **M3.1.1:** Sport Catalog & OrganizationSport Tagging (17/17 tests passing)
 
 ## Active / Upcoming
-- [x] **M2.2.1:** OrganizationMember Multi-Org Identity Model & Backfill (Completed)
-- [x] **M2.2.2:** Active Organization Context Switcher & Multi-Org Access (Completed)
-- [ ] **M2.3:** Consumer Platform - Discovery & Search APIs
+- [ ] **M3.1.2:** OrganizationProfile Public Listing, Amenities, Operating Hours & Profile API
+- [ ] **M3.1.3:** Consumer Search & Discovery APIs (location/sport/budget/availability)
+- [ ] **M3.2:** Consumer Booking & Membership Flows
 
 ## M2.1.3 Implementation Details
 

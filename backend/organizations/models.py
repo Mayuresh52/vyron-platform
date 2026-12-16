@@ -41,12 +41,10 @@ class Organization(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            # Generate base slug from name
             base_slug = slugify(self.name)[:64]
             if not base_slug:
                 base_slug = "organization"
 
-            # Try unique slug with random suffix
             self.slug = base_slug
             suffix_length = 4
 
@@ -162,3 +160,48 @@ class OrganizationMember(models.Model):
                 name="unique_user_per_organization",
             ),
         ]
+
+
+class OrganizationProfile(models.Model):
+    """Public-facing discovery profile, amenities, media, and hours for an Organization."""
+
+    organization = models.OneToOneField(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name="profile",
+    )
+    tagline = models.CharField(max_length=160, blank=True)
+    bio = models.TextField(blank=True)
+    logo_url = models.URLField(max_length=500, blank=True)
+    cover_image_url = models.URLField(max_length=500, blank=True)
+    gallery_urls = models.JSONField(default=list, blank=True)
+    amenities = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="List of amenity keys/labels e.g. ['parking', 'lockers', 'ac', 'shower', 'cafe']",
+    )
+    operating_hours = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Day-wise schedule e.g. {'mon': '06:00-22:00', 'sun': 'Closed'}",
+    )
+    whatsapp_number = models.CharField(max_length=20, blank=True)
+    instagram_handle = models.CharField(max_length=80, blank=True)
+    website_url = models.URLField(max_length=300, blank=True)
+    starting_price_inr = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Optional starting monthly/session fee in INR for public discovery",
+    )
+    is_public = models.BooleanField(
+        default=False,
+        help_text="Whether this organization appears in the public VYRON directory",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Profile: {self.organization.name} ({'Public' if self.is_public else 'Private'})"
+
+    class Meta:
+        verbose_name = "Organization Profile"
+        verbose_name_plural = "Organization Profiles"
