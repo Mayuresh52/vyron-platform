@@ -9,7 +9,9 @@ import {
   QrCode,
   Trophy,
   Dumbbell,
+  Plus,
 } from "lucide-react";
+import PortalPayModal from "./PortalPayModal";
 
 const todayIso = () => new Date().toLocaleDateString("en-CA");
 
@@ -17,6 +19,7 @@ export default function PortalPassWallet() {
   const [passes, setPasses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [qrCodes, setQrCodes] = useState({});
+  const [payModalOpen, setPayModalOpen] = useState(false);
 
   const fetchPasses = useCallback(async () => {
     setLoading(true);
@@ -52,6 +55,12 @@ export default function PortalPassWallet() {
   useEffect(() => {
     fetchPasses();
   }, [fetchPasses]);
+
+  const handlePaymentSuccess = async (data) => {
+    setPayModalOpen(false);
+    // Refresh passes, receipts, and CP balance automatically
+    await fetchPasses();
+  };
 
   const getDaysRemaining = (endDate) => {
     if (!endDate) return null;
@@ -103,7 +112,8 @@ export default function PortalPassWallet() {
   }
 
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+    <>
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
       <div className="flex items-center gap-2.5 mb-6">
         <QrCode className="h-5 w-5 text-emerald-400" />
         <h2 className="text-xl font-bold text-white">QR Pass Wallet</h2>
@@ -196,6 +206,18 @@ export default function PortalPassWallet() {
                       </a>
                     </div>
                   )}
+
+                  {/* Pay Dues / Renew */}
+                  {pass.plan && pass.plan.status === "active" && (
+                    <button
+                      type="button"
+                      onClick={() => setPayModalOpen(true)}
+                      className="mt-3 inline-flex items-center gap-2 rounded-xl border border-emerald-500/50 bg-emerald-500/10 px-4 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 transition"
+                    >
+                      <Plus size={12} />
+                      <span>Clear Dues / Renew</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </article>
@@ -203,5 +225,13 @@ export default function PortalPassWallet() {
         })}
       </div>
     </section>
+
+    <PortalPayModal
+      isOpen={payModalOpen}
+      onClose={() => setPayModalOpen(false)}
+      onSuccess={handlePaymentSuccess}
+    />
+    </>
   );
 }
+

@@ -98,6 +98,71 @@ class Payment(TenantOwnedModel):
                     reverse_plan_bonus_if_unpaid(self.subscription)
 
 
+class OnlinePaymentOrder(TenantOwnedModel):
+    """A Razorpay order initiated for an online UPI / card / net-banking payment."""
+
+    class Purpose(models.TextChoices):
+        DUES = "dues", "Subscription Dues"
+        RENEWAL = "renewal", "Plan Renewal"
+
+    class Status(models.TextChoices):
+        CREATED = "created", "Created"
+        PAID = "paid", "Paid"
+        FAILED = "failed", "Failed"
+
+    member = models.ForeignKey(
+        "members.Member", on_delete=models.PROTECT, related_name="online_orders"
+    )
+    subscription = models.ForeignKey(
+        "memberships.MemberSubscription",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="online_orders",
+    )
+    plan = models.ForeignKey(
+        "memberships.MembershipPlan",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="online_orders",
+    )
+    purpose = models.CharField(max_length=20, choices=Purpose.choices)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    currency = models.CharField(max_length=10, default="INR")
+    razorpay_order_id = models.CharField(max_length=100, unique=True, db_index=True)
+    razorpay_payment_id = models.CharField(max_length=100, blank=True, db_index=True)
+    razorpay_signature = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.CREATED)
+    payment = models.OneToOneField(
+        "payments.Payment",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="online_order",
+    )
+    initiated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    paid_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["gym", "status"]),
+            models.Index(fields=["member", "status"]),
+        ]
+
+    def __str__(self):
+        return f"{self.razorpay_order_id} — {self.amount} ({self.status})"
+
+
 def new_receipt_token():
     return secrets.token_urlsafe(24)
 

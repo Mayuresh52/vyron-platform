@@ -82,6 +82,19 @@ VYRON ("Own Your Performance") is a unified sports and fitness ecosystem connect
 - All 3 cards integrated into `MemberPortal.jsx` alongside `MyBookingsCard` using VYRON's dark slate + emerald aesthetic (`bg-slate-950`, `border-slate-800`, `emerald-400/500`).
 - Strict ownership isolation: every endpoint requires `IsAuthenticated` and scopes to `Member.objects.filter(user=request.user, is_active=True)`.
 
+**M5 (Done): Online UPI / Razorpay Payments & Automated GST Receipts** — verified with `payments.tests_online` + Vite build.
+- **`config/settings.py`** — `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` env-backed (default empty in dev/test).
+- **`payments/models.py`** — `OnlinePaymentOrder(TenantOwnedModel)`: member, subscription, plan, purpose (dues/renewal), amount, currency, razorpay_order_id (unique), razorpay_payment_id, razorpay_signature, status (created/paid/failed), payment (OneToOne to Payment), initiated_by, paid_at.
+- **`payments/migrations/0005_onlinepaymentorder.py`** — migration for `OnlinePaymentOrder`.
+- **`payments/razorpay_service.py`** — zero-dependency urllib client + `create_razorpay_order()`, `verify_razorpay_signature()`, `verify_webhook_signature()`, `settle_online_order()` (atomic, idempotent via `select_for_update`).
+- **`payments/online_views.py`** — `POST /api/payments/online/create-order/` (server-side amount calc), `POST /api/payments/online/verify/` (HMAC + idempotent settle), `POST /api/payments/online/webhook/` (AllowAny, CSRF-exempt, `payment.captured`), `GET /api/payments/online/options/` (dues + plans per gym).
+- **`payments/urls.py`** — registers all 4 online endpoints.
+- **`payments/tests_online.py`** — cross-user isolation (403), server-side amount enforcement, valid HMAC → 1 Payment + 1 Receipt + CP bonus, idempotency (verify twice / verify + webhook = 1 Payment), invalid signature → 400/order stays created.
+- **Frontend `PortalPayModal.jsx`** — Pay Dues / Renew Plan modal: loads options, creates Razorpay order, opens `checkout.razorpay.com/v1/checkout.js` (lazy-loaded), verifies on handler callback, shows confirmation with receipt code.
+- **Frontend `PortalPassWallet.jsx`** — "Clear Dues / Renew" button on each active plan pass card that opens `PortalPayModal`; on success refreshes passes/CP automatically.
+- **Frontend `src/utils/razorpay.js`** — `loadRazorpay()` lazy-loads checkout.js on demand.
+- Strict ownership: every endpoint requires `IsAuthenticated`; `create-order` verifies `Member.objects.filter(id=member_id, user=request.user, is_active=True)`; `verify` checks `order.member.user_id == request.user.id`.
+
 ---
 
 ## 5. Key Engineering Conventions (Avoid Recurring Pitfalls)
