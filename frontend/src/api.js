@@ -6,6 +6,42 @@ const CREDENTIALS_MODE = API_BASE_URL ? "include" : "same-origin";
 
 let cachedCsrfToken = null;
 
+// Organization context
+const ACTIVE_ORG_KEY = "vyron_active_org_id";
+
+export function getActiveOrganizationId() {
+  try {
+    return localStorage.getItem(ACTIVE_ORG_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveOrganizationId(orgId) {
+  try {
+    if (orgId) {
+      localStorage.setItem(ACTIVE_ORG_KEY, String(orgId));
+    } else {
+      localStorage.removeItem(ACTIVE_ORG_KEY);
+    }
+  } catch {
+    // Storage can be blocked; the feature still works, it just forgets.
+  }
+}
+
+export async function fetchMyOrganizations() {
+  const data = await api("/organizations/mine/");
+  return data.results || data || [];
+}
+
+function clearActiveOrganization() {
+  try {
+    localStorage.removeItem(ACTIVE_ORG_KEY);
+  } catch {
+    // Storage can be blocked
+  }
+}
+
 export function buildUrl(path) {
   return `${API_BASE_URL}/api${path}`;
 }
@@ -43,6 +79,12 @@ export async function api(path, { method = "GET", body } = {}) {
     }
   }
 
+  // Attach organization header if active org is set
+  const activeOrgId = getActiveOrganizationId();
+  if (activeOrgId) {
+    headers["X-Organization-ID"] = activeOrgId;
+  }
+
   // File uploads: the browser must set the multipart header itself.
   const isUpload = body instanceof FormData;
   if (body !== undefined && !isUpload) {
@@ -57,8 +99,15 @@ export async function api(path, { method = "GET", body } = {}) {
       body === undefined ? undefined : isUpload ? body : JSON.stringify(body),
   });
 
-  if (response.status === 403 && method !== "GET" && method !== "HEAD") {
-    cachedCsrfToken = null;
+  // Clear org context on 403 invalid-org response
+  if (response.status === 403) {
+    const data = await response.json().catch(() => null);
+    if (data?.detail?.includes("organization") || data?.detail?.includes("invalid-org")) {
+      clearActiveOrganization();
+    }
+    if (method !== "GET" && method !== "HEAD") {
+      cachedCsrfToken = null;
+    }
   }
 
   const data =

@@ -20,6 +20,7 @@ import { useAuth } from "../AuthContext";
 import { formatDate, formatMoney } from "../format";
 import SearchBox from "./SearchBox";
 import ThemePicker from "./ThemePicker";
+import OrganizationSwitcher from "./OrganizationSwitcher";
 
 const KIND = {
   expired: { icon: AlertCircle, tone: "bg-rose-500/15 text-rose-400" },
@@ -302,6 +303,7 @@ export default function TopBar() {
           </>
         )}
         <ThemePicker />
+        <OrganizationSwitcher />
         <ProfileMenu />
       </div>
     </div>
