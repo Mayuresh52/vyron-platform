@@ -95,6 +95,16 @@ VYRON ("Own Your Performance") is a unified sports and fitness ecosystem connect
 - **Frontend `src/utils/razorpay.js`** — `loadRazorpay()` lazy-loads checkout.js on demand.
 - Strict ownership: every endpoint requires `IsAuthenticated`; `create-order` verifies `Member.objects.filter(id=member_id, user=request.user, is_active=True)`; `verify` checks `order.member.user_id == request.user.id`.
 
+**M6 (Done): Paid Class & Turf Slot Booking via Razorpay** — verified with `scheduling.tests_paid_booking` + Vite build.
+- **`scheduling/models.py`** — `SessionSlot`: added `price` (DecimalField, default 0) and `free_for_members` (BooleanField, default True) for flexible pricing.
+- **`payments/models.py`** — `OnlinePaymentOrder`: added `slot` (FK), `booking` (FK), and `purpose="slot_booking"` choice.
+- **`payments/migrations/0007_onlinepaymentorder_slot_booking.py`** + **`scheduling/migrations/0003_sessionslot_price_free_for_members.py`** — migrations.
+- **`payments/razorpay_service.py`** — `settle_slot_booking()` atomic settlement with `select_for_update()` on order + slot; idempotent (1 Payment + 1 Receipt + 1 Booking even if verify called twice or webhook + verify).
+- **`payments/online_views.py`** — `POST /api/payments/online/slot-order/` (server-side slot.price, capacity check, free_for_members logic), `POST /api/payments/online/slot-verify/` (HMAC + atomic settle), webhook handles `payment.captured` for slot bookings.
+- **`scheduling/booking_views.py`** — `POST /api/scheduling/slots/<id>/book/` now returns `402 Payment Required` for paid slots without a verified `OnlinePaymentOrder`; free slots (price=0 OR free_for_members + active membership) book instantly.
+- **`scheduling/tests_paid_booking.py`** — free slots, member free_with_membership, non-member requires payment, direct unpaid rejected, server-side amount, full/duplicate rejection, valid HMAC → 1 Booking + 1 Payment + 1 Receipt, idempotent verify, invalid signature, waitlist not charged, webhook idempotency.
+- Strict ownership: every endpoint requires `IsAuthenticated`; slot-order verifies user owns the member profile at that gym; verify checks `order.initiated_by == request.user`.
+
 ---
 
 ## 5. Key Engineering Conventions (Avoid Recurring Pitfalls)

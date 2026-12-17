@@ -18,7 +18,8 @@ class Payment(TenantOwnedModel):
         BANK_TRANSFER = "bank_transfer", "Bank transfer"
 
     member = models.ForeignKey(
-        "members.Member", on_delete=models.PROTECT, related_name="payments"
+        "members.Member", null=True, blank=True,
+        on_delete=models.PROTECT, related_name="payments"
     )
     subscription = models.ForeignKey(
         "memberships.MemberSubscription",
@@ -71,8 +72,16 @@ class Payment(TenantOwnedModel):
             models.Index(fields=["gym", "paid_on"]),
         ]
 
+    @property
+    def payer_name(self):
+        if self.member:
+            return self.member.full_name
+        if self.received_by:
+            return self.received_by.full_name or self.received_by.email
+        return "Walk-in"
+
     def __str__(self):
-        return f"{self.amount} from {self.member.full_name} on {self.paid_on}"
+        return f"{self.amount} from {self.payer_name} on {self.paid_on}"
 
     def save(self, *args, **kwargs):
         creating = self._state.adding
@@ -104,6 +113,7 @@ class OnlinePaymentOrder(TenantOwnedModel):
     class Purpose(models.TextChoices):
         DUES = "dues", "Subscription Dues"
         RENEWAL = "renewal", "Plan Renewal"
+        SLOT_BOOKING = "slot_booking", "Slot Booking"
 
     class Status(models.TextChoices):
         CREATED = "created", "Created"
@@ -111,7 +121,11 @@ class OnlinePaymentOrder(TenantOwnedModel):
         FAILED = "failed", "Failed"
 
     member = models.ForeignKey(
-        "members.Member", on_delete=models.PROTECT, related_name="online_orders"
+        "members.Member",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="online_orders",
     )
     subscription = models.ForeignKey(
         "memberships.MemberSubscription",
@@ -122,6 +136,20 @@ class OnlinePaymentOrder(TenantOwnedModel):
     )
     plan = models.ForeignKey(
         "memberships.MembershipPlan",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="online_orders",
+    )
+    slot = models.ForeignKey(
+        "scheduling.SessionSlot",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="online_orders",
+    )
+    booking = models.ForeignKey(
+        "scheduling.SlotBooking",
         null=True,
         blank=True,
         on_delete=models.PROTECT,
@@ -194,3 +222,4 @@ class Receipt(TenantOwnedModel):
     @property
     def code(self):
         return f"RC-{self.number:04d}"
+

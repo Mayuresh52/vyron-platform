@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db import transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404
@@ -8,13 +10,19 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from members.models import Member
+from payments.models import OnlinePaymentOrder
 
 from .models import SessionSlot, SlotBooking
 from .serializers import SlotBookingSerializer
 
 
 class SlotBookingView(APIView):
-    """POST /api/scheduling/slots/<int:slot_id>/book/"""
+    """POST /api/scheduling/slots/<int:slot_id>/book/
+
+    Free slots (price=0 or free_for_members with active membership) book instantly.
+    Paid slots require a prior successful Razorpay payment (via /api/payments/online/slot-verify/).
+    Full slots join the waitlist without payment.
+    """
 
     permission_classes = [IsAuthenticated]
 
@@ -54,7 +62,36 @@ class SlotBookingView(APIView):
                 is_active=True,
             ).first()
 
-            if slot.booked_count < slot.capacity:
+            # Check if this is a paid slot
+            if member and slot.free_for_members and member.subscriptions.filter(
+                is_cancelled=False, end_date__gte=timezone.now().date()
+            ).exists():
+                # Active member with free_for_members = True
+                payable = Decimal("0.00")
+            else:
+                payable = slot.price
+
+            is_full = slot.booked_count >= slot.capacity
+
+            if payable > 0 and not is_full:
+                # Check for a verified online payment order for this slot + user
+                paid_order = OnlinePaymentOrder.objects.filter(
+                    slot=slot,
+                    initiated_by=request.user,
+                    status=OnlinePaymentOrder.Status.PAID,
+                ).first()
+                if not paid_order:
+                    return Response(
+                        {
+                            "detail": "Payment required to book this slot.",
+                            "payable_amount": str(payable),
+                            "requires_payment": True,
+                            "slot_price": str(slot.price),
+                        },
+                        status=status.HTTP_402_PAYMENT_REQUIRED,
+                    )
+
+            if not is_full:
                 booking = SlotBooking.objects.create(
                     slot=slot,
                     user=request.user,

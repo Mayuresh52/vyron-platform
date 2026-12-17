@@ -102,7 +102,7 @@ def send_receipt_email(receipt, to_email=None):
     Errors from the mail server are NOT caught here; the caller decides.
     """
     payment = receipt.payment
-    to = to_email or payment.member.email
+    to = to_email or getattr(payment.member or payment.received_by, "email", "")
     if not to or payment.is_void:
         return False
 

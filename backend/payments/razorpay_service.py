@@ -15,13 +15,14 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import models, transaction
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from gyms.timeutils import gym_today
 
 from .models import OnlinePaymentOrder, Payment
+from members.models import Member
 
 
 class RazorpayError(Exception):
@@ -189,3 +190,111 @@ def settle_online_order(razorpay_order_id, razorpay_payment_id, razorpay_signatu
     )
 
     return order, payment, True
+
+
+@transaction.atomic()
+def settle_slot_booking(razorpay_order_id, razorpay_payment_id, razorpay_signature=""):
+    """Idempotently settle a slot booking Razorpay order.
+
+    Creates the `Payment` + `SlotBooking` atomically with `select_for_update()`
+    on both the order and the slot to prevent double-booking.
+
+    Returns (order, payment, booking, created) where `created` is True when
+    a new Payment/Booking was created and False when already settled.
+    """
+    from scheduling.models import SessionSlot, SlotBooking
+
+    order = (
+        OnlinePaymentOrder.objects.select_for_update()
+        .select_related("member", "member__gym", "slot", "slot__gym", "initiated_by", "booking")
+        .get(razorpay_order_id=razorpay_order_id)
+    )
+
+    # Idempotency: already settled -> return existing without duplicating.
+    if order.status == OnlinePaymentOrder.Status.PAID and order.payment_id:
+        return order, order.payment, order.booking, False
+
+    # Verify signature if provided.
+    if razorpay_signature and not verify_razorpay_signature(
+        razorpay_order_id, razorpay_payment_id, razorpay_signature
+    ):
+        order.status = OnlinePaymentOrder.Status.FAILED
+        order.save(update_fields=["status", "updated_at"])
+        raise ValidationError("Invalid payment signature.")
+
+    slot = order.slot
+    if not slot:
+        order.status = OnlinePaymentOrder.Status.FAILED
+        order.save(update_fields=["status", "updated_at"])
+        raise ValidationError("No slot linked to this order.")
+
+    # Lock the slot to confirm capacity atomically.
+    slot = SessionSlot.objects.select_for_update().get(pk=slot.pk)
+
+    # Verify capacity still available.
+    if slot.booked_count >= slot.capacity:
+        order.status = OnlinePaymentOrder.Status.FAILED
+        order.save(update_fields=["status", "updated_at"])
+        raise ValidationError("Slot is full.")
+
+    # Verify no duplicate active booking for this user on this slot.
+    existing_booking = SlotBooking.objects.filter(
+        slot=slot,
+        user=order.initiated_by,
+        status__in=[SlotBooking.Status.CONFIRMED, SlotBooking.Status.WAITLISTED],
+    ).first()
+    if existing_booking:
+        order.status = OnlinePaymentOrder.Status.FAILED
+        order.save(update_fields=["status", "updated_at"])
+        raise ValidationError("User already has an active booking on this slot.")
+
+    member = Member.objects.filter(
+        gym=slot.gym, user=order.initiated_by, is_active=True
+    ).first()
+
+    gym = slot.gym
+    today = gym_today(gym)
+
+    # Create the Payment (auto-generates receipt + CP bonus).
+    payment = Payment.objects.create(
+        gym=gym,
+        member=member,  # may be None for walk-ins
+        subscription=None,
+        amount=order.amount,
+        method=Payment.Method.UPI,
+        paid_on=today,
+        reference=razorpay_payment_id,
+        notes=f"Slot booking {slot.title} ({razorpay_order_id})",
+        received_by=order.initiated_by,
+    )
+
+    # Create the confirmed SlotBooking.
+    booking = SlotBooking.objects.create(
+        slot=slot,
+        user=order.initiated_by,
+        member=member,
+        status=SlotBooking.Status.CONFIRMED,
+    )
+
+    # Atomically increment booked_count.
+    SessionSlot.objects.filter(pk=slot.pk).update(booked_count=F("booked_count") + 1)
+
+    order.status = OnlinePaymentOrder.Status.PAID
+    order.razorpay_payment_id = razorpay_payment_id
+    order.razorpay_signature = razorpay_signature
+    order.payment = payment
+    order.booking = booking
+    order.paid_at = timezone.now()
+    order.save(
+        update_fields=[
+            "status",
+            "razorpay_payment_id",
+            "razorpay_signature",
+            "payment",
+            "booking",
+            "paid_at",
+            "updated_at",
+        ]
+    )
+
+    return order, payment, booking, True

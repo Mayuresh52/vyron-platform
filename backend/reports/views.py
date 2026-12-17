@@ -598,7 +598,7 @@ class RecentPaymentsView(APIView):
                     [
                         p.paid_on.strftime("%d-%m-%Y"),
                         p.receipt.code if hasattr(p, "receipt") else "",
-                        _csv_safe(p.member.full_name),
+                        _csv_safe(p.payer_name),
                         _csv_safe(p.member.phone),
                         p.amount,
                         p.get_method_display(),
@@ -619,7 +619,7 @@ class RecentPaymentsView(APIView):
                     {
                         "id": p.id,
                         "member": p.member_id,
-                        "full_name": p.member.full_name,
+                        "full_name": p.payer_name,
                         "phone": p.member.phone,
                         "amount": p.amount,
                         "method": p.method,

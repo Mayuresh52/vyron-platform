@@ -91,7 +91,7 @@ def receipt_details(receipt):
         "method": payment.method,
         "method_label": payment.get_method_display(),
         "reference": payment.reference,
-        "member_name": payment.member.full_name,
+        "member_name": payment.payer_name,
         "plan": plan,
         "tax": tax_breakdown(receipt),
         "gym": {

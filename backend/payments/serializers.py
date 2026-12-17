@@ -17,7 +17,7 @@ class PaymentSerializer(serializers.ModelSerializer):
     subscription = GymScopedPrimaryKeyField(
         queryset=MemberSubscription.objects.all(), required=False, allow_null=True
     )
-    member_name = serializers.CharField(source="member.full_name", read_only=True)
+    member_name = serializers.CharField(source="payer_name", read_only=True)
     receipt_number = serializers.SerializerMethodField()
     receipt_token = serializers.SerializerMethodField()
 

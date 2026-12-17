@@ -27,6 +27,7 @@ class SessionSlotSerializer(serializers.ModelSerializer):
             "booked_count",
             "spots_left",
             "price",
+            "free_for_members",
             "is_active",
         ]
         read_only_fields = [

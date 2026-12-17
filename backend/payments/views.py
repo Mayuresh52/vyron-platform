@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 
 from django.utils import timezone
 from rest_framework import status
@@ -126,7 +126,7 @@ class PaymentViewSet(TenantModelViewSet):
                 {"detail": "A void payment has no receipt to email."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        email = payment.member.email
+        email = getattr(payment.member or payment.received_by, "email", "")
         if not email:
             return Response(
                 {"detail": "This member has no email address."},
